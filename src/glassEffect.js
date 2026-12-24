@@ -1,0 +1,272 @@
+import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Graphene from 'gi://Graphene';
+import St from 'gi://St';
+
+let _cachedSnippet = null;
+let _shaderLoadFailed = false;
+let _reusableBox = null;
+let _reusableColor = null;
+
+function getReusableBox() {
+    if (!_reusableBox)
+        _reusableBox = new Clutter.ActorBox();
+    return _reusableBox;
+}
+
+function getReusableColor() {
+    if (!_reusableColor)
+        _reusableColor = new Cogl.Color();
+    return _reusableColor;
+}
+
+function splitFragmentShader(source) {
+    const mainIndex = source.search(/void\s+main\s*(?:\(\s*(?:void)?\s*\))?\s*\{/);
+    if (mainIndex < 0)
+        throw new Error('Shader missing void main()');
+    const braceIndex = source.indexOf('{', mainIndex);
+    let depth = 0;
+    let endIndex = braceIndex;
+    do {
+        if (source[endIndex] === '{')
+            depth++;
+        else if (source[endIndex] === '}')
+            depth--;
+        endIndex++;
+    } while (depth > 0 && endIndex < source.length);
+
+    return {
+        declarations: source.slice(0, mainIndex).trim(),
+        body: source.slice(braceIndex + 1, endIndex - 1).trim(),
+    };
+}
+
+function getGlassSnippet() {
+    if (_shaderLoadFailed)
+        return null;
+    if (_cachedSnippet)
+        return _cachedSnippet;
+
+    try {
+        const shaderPath = GLib.filename_from_uri(
+            GLib.uri_resolve_relative(import.meta.url, './shaders/glass_refraction.glsl', GLib.UriFlags.NONE)
+        )[0];
+        const [ok, bytes] = GLib.file_get_contents(shaderPath);
+        if (!ok)
+            throw new Error(`Could not read ${shaderPath}`);
+        const source = new TextDecoder().decode(bytes);
+        const { declarations, body } = splitFragmentShader(source);
+        const snippet = Cogl.Snippet.new(
+            Cogl.SnippetHook.FRAGMENT,
+            `${declarations}\nvoid lgs_fragment() {\n${body}\n}`,
+            null
+        );
+        snippet.set_replace('lgs_fragment(); cogl_color_out *= cogl_color_in.a;');
+        _cachedSnippet = snippet;
+        return _cachedSnippet;
+    } catch (e) {
+        _shaderLoadFailed = true;
+        console.warn(`[Liquid Glass Shell] Refraction shader disabled: ${e.message}`);
+        return null;
+    }
+}
+
+const UNIFORM_NAMES = [
+    'u_width', 'u_height', 'u_radius', 'u_bezel',
+    'u_strength', 'u_rim_width', 'u_specular', 'u_chromatic',
+    'u_tex_scale_x', 'u_tex_scale_y', 'u_tex_max_x', 'u_tex_max_y',
+];
+
+export const GlassRefractionEffect = GObject.registerClass({
+    GTypeName: 'LgsGlassRefractionEffect',
+}, class GlassRefractionEffect extends Clutter.ShaderEffect {
+    _init(params = {}) {
+        super._init();
+        this._params = {
+            radius: 16,
+            bezel: 14,
+            strength: 0.38,
+            rimWidth: 0.55,
+            specular: 0.22,
+            chromatic: 0.08,
+            ...params,
+        };
+        this._target = null;
+        this._failed = false;
+        this._mappedId = 0;
+        this._watchedActor = null;
+    }
+
+    updateParams(params) {
+        Object.assign(this._params, params);
+        this.queue_repaint();
+    }
+
+    _readActorRadius(actor) {
+        try {
+            if (actor instanceof St.Widget) {
+                const node = actor.get_theme_node();
+                if (node) {
+                    const tl = node.get_border_radius(St.Corner.TOPLEFT);
+                    const tr = node.get_border_radius(St.Corner.TOPRIGHT);
+                    const bl = node.get_border_radius(St.Corner.BOTTOMLEFT);
+                    const br = node.get_border_radius(St.Corner.BOTTOMRIGHT);
+                    const maxR = Math.max(tl, tr, bl, br);
+                    if (maxR > 0)
+                        return maxR;
+                }
+            }
+        } catch (_e) {
+            // Fall back to configured radius
+        }
+        return this._params.radius;
+    }
+
+    _ensureTarget(context, width, height, resourceScale) {
+        const usedW = Math.max(1, Math.ceil(width * resourceScale));
+        const usedH = Math.max(1, Math.ceil(height * resourceScale));
+
+        const current = this._target && this._target.context === context ? this._target : null;
+        if (!current || usedW > current.texW || usedH > current.texH) {
+            const snippet = getGlassSnippet();
+            if (!snippet)
+                return null;
+
+            const texW = Math.ceil(usedW * 1.15);
+            const texH = Math.ceil(usedH * 1.15);
+            const texture = Cogl.Texture2D.new_with_size(context, texW, texH);
+            texture.set_components(Cogl.TextureComponents.RGBA);
+            texture.allocate();
+
+            const framebuffer = Cogl.Offscreen.new_with_texture(texture);
+            framebuffer.allocate();
+            framebuffer.set_modelview_matrix(new Graphene.Matrix().init_identity());
+
+            const pipeline = Cogl.Pipeline.new(context);
+            pipeline.set_layer_texture(0, texture);
+            pipeline.set_layer_filters(0, Cogl.PipelineFilter.LINEAR, Cogl.PipelineFilter.LINEAR);
+            pipeline.set_layer_wrap_mode(0, Cogl.PipelineWrapMode.CLAMP_TO_EDGE);
+            pipeline.add_snippet(snippet);
+
+            const locations = {};
+            for (const name of UNIFORM_NAMES)
+                locations[name] = pipeline.get_uniform_location(name);
+
+            this._target = {
+                context, texture, framebuffer, pipeline, locations,
+                texW, texH, usedW: 0, usedH: 0, logicalW: 0, logicalH: 0,
+            };
+        }
+
+        const t = this._target;
+        if (t.usedW !== usedW || t.usedH !== usedH || t.logicalW !== width || t.logicalH !== height) {
+            t.usedW = usedW;
+            t.usedH = usedH;
+            t.logicalW = width;
+            t.logicalH = height;
+            t.framebuffer.set_viewport(0, 0, usedW, usedH);
+            t.framebuffer.orthographic(0, 0, width, height, -1, 1);
+        }
+        return t;
+    }
+
+    _setUniform(t, name, value) {
+        const loc = t.locations[name];
+        if (loc >= 0)
+            t.pipeline.set_uniform_1f(loc, value);
+    }
+
+    vfunc_paint(node, paintContext, flags) {
+        const actor = this.get_actor();
+        if (this._failed || _shaderLoadFailed || !actor ||
+            (flags & Clutter.EffectPaintFlags.BYPASS_EFFECT) ||
+            actor.width <= 0 || actor.height <= 0) {
+            node.add_child(new Clutter.ActorNode(actor, -1));
+            return;
+        }
+
+        try {
+            const fb = paintContext?.get_framebuffer?.();
+            const context = fb ? fb.get_context() : this._target?.context;
+            if (!context) {
+                node.add_child(new Clutter.ActorNode(actor, -1));
+                return;
+            }
+
+            const width = actor.width;
+            const height = actor.height;
+            const scale = actor.get_resource_scale?.() ?? 1;
+            const t = this._ensureTarget(context, width, height, scale);
+            if (!t) {
+                node.add_child(new Clutter.ActorNode(actor, -1));
+                return;
+            }
+
+            const radius = this._readActorRadius(actor) * scale;
+            const p = this._params;
+            this._setUniform(t, 'u_width', width * scale);
+            this._setUniform(t, 'u_height', height * scale);
+            this._setUniform(t, 'u_radius', radius);
+            this._setUniform(t, 'u_bezel', p.bezel * scale);
+            this._setUniform(t, 'u_strength', p.strength);
+            this._setUniform(t, 'u_rim_width', p.rimWidth * scale);
+            this._setUniform(t, 'u_specular', p.specular);
+            this._setUniform(t, 'u_chromatic', p.chromatic);
+            this._setUniform(t, 'u_tex_scale_x', t.usedW / t.texW);
+            this._setUniform(t, 'u_tex_scale_y', t.usedH / t.texH);
+            this._setUniform(t, 'u_tex_max_x', (t.usedW - 0.5) / t.texW);
+            this._setUniform(t, 'u_tex_max_y', (t.usedH - 0.5) / t.texH);
+
+            const layer = Clutter.LayerNode.new_to_framebuffer(t.framebuffer, t.pipeline);
+            layer.set_name('LgsGlass input');
+            layer.add_child(new Clutter.ActorNode(actor, 255));
+            node.add_child(layer);
+
+            const opacity = actor.get_paint_opacity() / 255;
+            const color = getReusableColor();
+            color.init_from_4f(opacity, opacity, opacity, opacity);
+            t.pipeline.set_color(color);
+
+            const output = new Clutter.PipelineNode(t.pipeline);
+            output.set_name('LgsGlass output');
+            const box = getReusableBox();
+            box.init(0, 0, width, height);
+            output.add_rectangle(box);
+            node.add_child(output);
+        } catch (e) {
+            this._failed = true;
+            this.releaseTargets();
+            console.warn(`[Liquid Glass Shell] Refraction fallback: ${e.message}`);
+            node.add_child(new Clutter.ActorNode(actor, -1));
+        }
+    }
+
+    releaseTargets() {
+        this._target = null;
+    }
+
+    vfunc_set_actor(actor) {
+        if (this._watchedActor && this._mappedId) {
+            try {
+                this._watchedActor.disconnect(this._mappedId);
+            } catch (_e) {
+                // Actor already destroyed
+            }
+        }
+        this._mappedId = 0;
+        this._watchedActor = null;
+        this.releaseTargets();
+
+        super.vfunc_set_actor(actor);
+
+        if (actor) {
+            this._watchedActor = actor;
+            this._mappedId = actor.connect('notify::mapped', () => {
+                if (!actor.mapped)
+                    this.releaseTargets();
+            });
+        }
+    }
+});

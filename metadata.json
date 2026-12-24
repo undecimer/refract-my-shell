@@ -1,0 +1,14 @@
+{
+  "uuid": "liquid-glass-shell@undecimer.github.io",
+  "name": "Liquid Glass Shell",
+  "description": "Floating Liquid Glass top bar, physical glass-neumorphic shell controls, distinct frosted notifications, and optional per-element GLSL optical refraction for GNOME Shell.",
+  "shell-version": [
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.liquid-glass-shell",
+  "url": "https://github.com/undecimer/liquid-glass-shell",
+  "version": 1
+}

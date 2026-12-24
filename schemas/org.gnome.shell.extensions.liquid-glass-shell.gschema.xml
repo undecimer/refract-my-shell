@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.liquid-glass-shell"
+          path="/org/gnome/shell/extensions/liquid-glass-shell/">
+
+    <!-- Top Bar -->
+    <key name="floating-panel" type="b">
+      <default>true</default>
+      <summary>Float the top bar</summary>
+      <description>Detach the GNOME top bar from the screen edges into a rounded glass pill.</description>
+    </key>
+    <key name="panel-margin-top" type="i">
+      <default>4</default>
+      <range min="0" max="24"/>
+      <summary>Top margin (px)</summary>
+    </key>
+    <key name="panel-margin-sides" type="i">
+      <default>6</default>
+      <range min="0" max="32"/>
+      <summary>Horizontal side margins (px)</summary>
+    </key>
+    <key name="panel-margin-bottom" type="i">
+      <default>2</default>
+      <range min="0" max="16"/>
+      <summary>Bottom margin (px)</summary>
+    </key>
+    <key name="panel-corner-radius" type="i">
+      <default>16</default>
+      <range min="0" max="24"/>
+      <summary>Top bar corner radius (px)</summary>
+    </key>
+    <key name="panel-border-opacity" type="d">
+      <default>0.08</default>
+      <range min="0.0" max="0.25"/>
+      <summary>Top bar hairline border opacity</summary>
+    </key>
+    <key name="panel-highlight-opacity" type="d">
+      <default>0.13</default>
+      <range min="0.02" max="0.35"/>
+      <summary>Top bar active button highlight opacity</summary>
+    </key>
+    <key name="disable-panel-corners" type="b">
+      <default>true</default>
+      <summary>Disable Panel Corners extension while floating</summary>
+      <description>Automatically suppress panel-corners@aunetx conflicts when the top bar is floating.</description>
+    </key>
+
+    <!-- Controls & Neumorphism -->
+    <key name="glass-controls" type="b">
+      <default>true</default>
+      <summary>Glass-neumorphic Quick Settings and popups</summary>
+    </key>
+    <key name="neumorphic-depth" type="d">
+      <default>0.28</default>
+      <range min="0.0" max="0.6"/>
+      <summary>Recessed inner-shadow depth for inactive toggles</summary>
+    </key>
+    <key name="accent-opacity" type="d">
+      <default>0.62</default>
+      <range min="0.25" max="0.95"/>
+      <summary>Active toggle accent translucency</summary>
+    </key>
+    <key name="shadow-strength" type="d">
+      <default>0.20</default>
+      <range min="0.0" max="0.5"/>
+      <summary>Outer shadow strength for raised controls</summary>
+    </key>
+    <key name="subpanel-recessed" type="b">
+      <default>true</default>
+      <summary>Recessed smoked-glass Quick Settings subpanels</summary>
+      <description>Prevents nested Blur my Shell double-rims on subpanels and styles them as carved glass chambers.</description>
+    </key>
+    <key name="style-notifications" type="b">
+      <default>true</default>
+      <summary>Distinct frosted-glass notification cards</summary>
+    </key>
+    <key name="notification-glass-strength" type="d">
+      <default>0.13</default>
+      <range min="0.04" max="0.30"/>
+      <summary>Frosted glass brightness for notification cards</summary>
+    </key>
+    <key name="style-astra-monitor" type="b">
+      <default>true</default>
+      <summary>Match Astra Monitor round footer buttons</summary>
+    </key>
+
+    <!-- Per-Element GLSL Refraction -->
+    <key name="refraction-enabled" type="b">
+      <default>true</default>
+      <summary>Enable per-element GLSL optical refraction</summary>
+    </key>
+    <key name="refract-notifications" type="b">
+      <default>true</default>
+      <summary>Refract notification cards</summary>
+    </key>
+    <key name="refract-panel-active" type="b">
+      <default>true</default>
+      <summary>Refract active top bar pill</summary>
+    </key>
+    <key name="refract-active-toggles" type="b">
+      <default>false</default>
+      <summary>Refract active Quick Settings toggles</summary>
+    </key>
+    <key name="refract-strength" type="d">
+      <default>0.38</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Optical bend strength</summary>
+    </key>
+    <key name="refract-rim-width" type="d">
+      <default>0.55</default>
+      <range min="0.2" max="2.0"/>
+      <summary>Specular rim thickness (px)</summary>
+    </key>
+    <key name="refract-specular" type="d">
+      <default>0.22</default>
+      <range min="0.0" max="0.6"/>
+      <summary>Top-biased specular edge highlight strength</summary>
+    </key>
+    <key name="refract-chromatic" type="d">
+      <default>0.08</default>
+      <range min="0.0" max="0.4"/>
+      <summary>Per-channel chromatic dispersion at the glass edge</summary>
+    </key>
+    <key name="refract-bezel-px" type="i">
+      <default>14</default>
+      <range min="4" max="36"/>
+      <summary>Refraction edge band width (px)</summary>
+    </key>
+
+  </schema>
+</schemalist>
