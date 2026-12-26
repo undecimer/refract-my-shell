@@ -1,14 +1,14 @@
 {
-  "uuid": "liquid-glass-shell@undecimer.github.io",
-  "name": "Liquid Glass Shell",
-  "description": "Floating Liquid Glass top bar, physical glass-neumorphic shell controls, distinct frosted notifications, and optional per-element GLSL optical refraction for GNOME Shell.",
+  "uuid": "refract-my-shell@undecimer.github.io",
+  "name": "Refract my Shell",
+  "description": "Liquid Glass companion extension for GNOME Shell 48–51: floating top bar, physical glass-neumorphic controls, frosted notifications, per-element GLSL optical refraction, and 1-click companion stack sync.",
   "shell-version": [
     "48",
     "49",
     "50",
     "51"
   ],
-  "settings-schema": "org.gnome.shell.extensions.liquid-glass-shell",
-  "url": "https://github.com/undecimer/liquid-glass-shell",
+  "settings-schema": "org.gnome.shell.extensions.refract-my-shell",
+  "url": "https://github.com/undecimer/refract-my-shell",
   "version": 1
 }

@@ -5,7 +5,7 @@ import { FloatingPanel } from './src/floatingPanel.js';
 import { StyleGenerator } from './src/styleGenerator.js';
 import { ElementRefraction } from './src/elementRefraction.js';
 
-export default class LiquidGlassShellExtension extends Extension {
+export default class RefractMyShellExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._floatingPanel = new FloatingPanel(this._settings);
@@ -22,7 +22,7 @@ export default class LiquidGlassShellExtension extends Extension {
     _applyAll() {
         this._floatingPanel.apply();
         this._styleGenerator.apply(St).catch(e => {
-            console.warn(`[Liquid Glass Shell] Failed to apply stylesheet: ${e.message}`);
+            console.warn(`[Refract my Shell] Failed to apply stylesheet: ${e.message}`);
         });
         this._refraction.refresh();
     }

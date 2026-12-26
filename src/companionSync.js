@@ -1,19 +1,81 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+const BMS_UUID = 'blur-my-shell@aunetx';
 const BMS_SCHEMA_ID = 'org.gnome.shell.extensions.blur-my-shell';
-const BMS_USER_SCHEMA_DIR = GLib.build_filenamev([
-    GLib.get_home_dir(),
-    '.local', 'share', 'gnome-shell', 'extensions',
-    'blur-my-shell@aunetx', 'schemas',
-]);
-const BMS_SYS_SCHEMA_DIR = '/usr/share/gnome-shell/extensions/blur-my-shell@aunetx/schemas';
 
-function getBmsSchemaSource() {
-    for (const dir of [BMS_USER_SCHEMA_DIR, BMS_SYS_SCHEMA_DIR]) {
-        if (GLib.file_test(GLib.build_filenamev([dir, 'gschemas.compiled']), GLib.FileTest.EXISTS)) {
+const HTB_UUID = 'hidetopbar@mathieu.bidon.ca';
+const HTB_SCHEMA_ID = 'org.gnome.shell.extensions.hidetopbar';
+
+export const COMPANION_EXTENSIONS = [
+    {
+        uuid: BMS_UUID,
+        name: 'Blur my Shell',
+        url: 'https://extensions.gnome.org/extension/3193/blur-my-shell/',
+        role: 'Dynamic Liquid Glass blur for dock, top bar, and popups',
+        required: true,
+        syncable: true,
+    },
+    {
+        uuid: HTB_UUID,
+        name: 'Hide Top Bar',
+        url: 'https://extensions.gnome.org/extension/545/hide-top-bar/',
+        role: 'Auto-hides the floating top bar when a window is maximized',
+        required: false,
+        syncable: true,
+    },
+    {
+        uuid: 'dash-to-dock@micxgx.gmail.com',
+        name: 'Dash to Dock',
+        url: 'https://extensions.gnome.org/extension/307/dash-to-dock/',
+        role: 'Floating rounded dock paired with Liquid Glass blur',
+        required: false,
+        syncable: false,
+    },
+    {
+        uuid: 'rounded-window-corners@ztrahmet.github.io',
+        name: 'Rounded Window Corners Native',
+        url: 'https://extensions.gnome.org/extension/10809/rounded-window-corners-native/',
+        role: 'Matches all app windows to Libadwaita rounded corners',
+        required: false,
+        syncable: false,
+    },
+    {
+        uuid: 'monitor@astraext.github.io',
+        name: 'Astra Monitor',
+        url: 'https://extensions.gnome.org/extension/6682/astra-monitor/',
+        role: 'Optional hardware monitor whose footer buttons are styled to match',
+        required: false,
+        syncable: false,
+    },
+];
+
+function getExtensionDirs(uuid) {
+    return [
+        GLib.build_filenamev([GLib.get_home_dir(), '.local', 'share', 'gnome-shell', 'extensions', uuid]),
+        GLib.build_filenamev(['/usr', 'share', 'gnome-shell', 'extensions', uuid]),
+    ];
+}
+
+export function isExtensionInstalled(uuid) {
+    return getExtensionDirs(uuid).some(dir =>
+        GLib.file_test(GLib.build_filenamev([dir, 'metadata.json']), GLib.FileTest.EXISTS)
+    );
+}
+
+export function getCompanionStatus() {
+    return COMPANION_EXTENSIONS.map(ext => ({
+        ...ext,
+        installed: isExtensionInstalled(ext.uuid),
+    }));
+}
+
+function getExtensionSchemaSource(uuid) {
+    for (const extDir of getExtensionDirs(uuid)) {
+        const schemaDir = GLib.build_filenamev([extDir, 'schemas']);
+        if (GLib.file_test(GLib.build_filenamev([schemaDir, 'gschemas.compiled']), GLib.FileTest.EXISTS)) {
             return Gio.SettingsSchemaSource.new_from_directory(
-                dir,
+                schemaDir,
                 Gio.SettingsSchemaSource.get_default(),
                 false
             );
@@ -58,8 +120,13 @@ function makePipeline(name, effects) {
 }
 
 export function isBlurMyShellInstalled() {
-    const source = getBmsSchemaSource();
+    const source = getExtensionSchemaSource(BMS_UUID);
     return Boolean(source?.lookup(BMS_SCHEMA_ID, true));
+}
+
+export function isHideTopBarInstalled() {
+    const source = getExtensionSchemaSource(HTB_UUID);
+    return Boolean(source?.lookup(HTB_SCHEMA_ID, true));
 }
 
 /**
@@ -67,8 +134,8 @@ export function isBlurMyShellInstalled() {
  * pipelines inside Blur my Shell and applies clean companion settings.
  * Returns { ok: boolean, message: string }.
  */
-export function syncBlurMyShell(lgsSettings) {
-    const source = getBmsSchemaSource();
+export function syncBlurMyShell(rmsSettings) {
+    const source = getExtensionSchemaSource(BMS_UUID);
     if (!source) {
         return {
             ok: false,
@@ -169,7 +236,7 @@ export function syncBlurMyShell(lgsSettings) {
     if (panel) {
         panel.set_boolean('static-blur', false);
         panel.set_int('rounded-corners', 0);
-        panel.set_int('corner-radius', lgsSettings.get_int('panel-corner-radius'));
+        panel.set_int('corner-radius', rmsSettings.get_int('panel-corner-radius'));
         panel.set_boolean('override-background-dynamically', false);
         panel.set_string('pipeline', 'pipeline_liquid_glass_panel_dark');
         panel.set_string('pipeline-dark', 'pipeline_liquid_glass_panel_dark');
@@ -200,5 +267,82 @@ export function syncBlurMyShell(lgsSettings) {
     return {
         ok: true,
         message: 'Synced Liquid Glass pipelines & recommended settings to Blur my Shell.',
+    };
+}
+
+/**
+ * Configures Hide Top Bar for smooth intellihide when windows are maximized.
+ * Returns { ok: boolean, message: string }.
+ */
+export function syncHideTopBar() {
+    const source = getExtensionSchemaSource(HTB_UUID);
+    if (!source) {
+        return {
+            ok: false,
+            message: 'Hide Top Bar schema not found. Install hidetopbar@mathieu.bidon.ca first.',
+        };
+    }
+
+    const schema = source.lookup(HTB_SCHEMA_ID, true);
+    if (!schema) {
+        return { ok: false, message: 'Could not load Hide Top Bar schema.' };
+    }
+
+    const settings = Gio.Settings.new_full(schema, null, null);
+    settings.set_boolean('enable-intellihide', true);
+    settings.set_boolean('enable-active-window', false);
+    settings.set_boolean('mouse-sensitive', true);
+    settings.set_boolean('mouse-sensitive-fullscreen-window', false);
+    settings.set_boolean('show-in-overview', true);
+    settings.set_boolean('hot-corner', true);
+
+    Gio.Settings.sync();
+    return {
+        ok: true,
+        message: 'Configured Hide Top Bar intellihide for the floating top bar.',
+    };
+}
+
+/**
+ * Syncs all installed, syncable companion extensions in one shot.
+ * Returns { ok: boolean, message: string }.
+ */
+export function syncAllCompanions(rmsSettings) {
+    const synced = [];
+    const failed = [];
+
+    if (isBlurMyShellInstalled()) {
+        const res = syncBlurMyShell(rmsSettings);
+        if (res.ok)
+            synced.push('Blur my Shell');
+        else
+            failed.push(res.message);
+    }
+
+    if (isHideTopBarInstalled()) {
+        const res = syncHideTopBar();
+        if (res.ok)
+            synced.push('Hide Top Bar');
+        else
+            failed.push(res.message);
+    }
+
+    if (synced.length === 0 && failed.length === 0) {
+        return {
+            ok: false,
+            message: 'No syncable companion extensions installed (Blur my Shell / Hide Top Bar).',
+        };
+    }
+
+    if (failed.length > 0) {
+        return {
+            ok: false,
+            message: `Synced ${synced.join(' & ') || 'none'}; issues: ${failed.join(' | ')}`,
+        };
+    }
+
+    return {
+        ok: true,
+        message: `Synced companion settings for ${synced.join(' & ')}.`,
     };
 }

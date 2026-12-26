@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
-  <schema id="org.gnome.shell.extensions.liquid-glass-shell"
-          path="/org/gnome/shell/extensions/liquid-glass-shell/">
+  <schema id="org.gnome.shell.extensions.refract-my-shell"
+          path="/org/gnome/shell/extensions/refract-my-shell/">
 
     <!-- Top Bar -->
     <key name="floating-panel" type="b">

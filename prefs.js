@@ -1,9 +1,17 @@
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import { isBlurMyShellInstalled, syncBlurMyShell } from './src/bmsSync.js';
+import {
+    getCompanionStatus,
+    isBlurMyShellInstalled,
+    isHideTopBarInstalled,
+    syncAllCompanions,
+    syncBlurMyShell,
+    syncHideTopBar,
+} from './src/companionSync.js';
 
 function addSwitchRow(group, settings, key, title, subtitle = null) {
     const row = new Adw.SwitchRow({ title });
@@ -33,10 +41,22 @@ function addSpinRow(group, settings, key, title, min, max, step, digits = 0, sub
     return row;
 }
 
-export default class LiquidGlassShellPreferences extends ExtensionPreferences {
+function getIconPath() {
+    try {
+        const uri = GLib.uri_resolve_relative(import.meta.url, './assets/icon.svg', GLib.UriFlags.NONE);
+        const [path] = GLib.filename_from_uri(uri);
+        if (path && GLib.file_test(path, GLib.FileTest.EXISTS))
+            return path;
+    } catch (_e) {
+        // Ignore missing icon gracefully
+    }
+    return null;
+}
+
+export default class RefractMyShellPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
-        window.set_default_size(640, 620);
+        window.set_default_size(660, 660);
 
         // === Page 1: Top Bar ===
         const topBarPage = new Adw.PreferencesPage({
@@ -118,9 +138,9 @@ export default class LiquidGlassShellPreferences extends ExtensionPreferences {
         );
         controlsPage.add(notifGroup);
 
-        // === Page 3: Refraction & Sync ===
+        // === Page 3: Refraction ===
         const refrPage = new Adw.PreferencesPage({
-            title: 'Refraction & Sync',
+            title: 'Refraction',
             icon_name: 'weather-clear-night-symbolic',
         });
 
@@ -145,33 +165,144 @@ export default class LiquidGlassShellPreferences extends ExtensionPreferences {
         addSpinRow(refrGroup, settings, 'refract-chromatic', 'Chromatic dispersion', 0.0, 0.4, 0.01, 2);
         refrPage.add(refrGroup);
 
+        // === Page 4: Companion Stack ===
+        const stackPage = new Adw.PreferencesPage({
+            title: 'Companion Stack',
+            icon_name: 'application-x-addon-symbolic',
+        });
+
+        const headerGroup = new Adw.PreferencesGroup();
+        const headerBox = new Gtk.Box({
+            orientation: Gtk.Orientation.VERTICAL,
+            spacing: 8,
+            halign: Gtk.Align.CENTER,
+            margin_top: 8,
+            margin_bottom: 12,
+        });
+        const iconPath = getIconPath();
+        if (iconPath) {
+            const img = Gtk.Image.new_from_file(iconPath);
+            img.set_pixel_size(64);
+            headerBox.append(img);
+        }
+        const titleLabel = new Gtk.Label({
+            label: 'Refract my Shell',
+            css_classes: ['title-2'],
+        });
+        const subtitleLabel = new Gtk.Label({
+            label: 'Liquid Glass companion styling & 1-click stack pairing for GNOME Shell 48–51',
+            css_classes: ['dim-label'],
+            justify: Gtk.Justification.CENTER,
+            wrap: true,
+        });
+        headerBox.append(titleLabel);
+        headerBox.append(subtitleLabel);
+        headerGroup.add(headerBox);
+        stackPage.add(headerGroup);
+
+        const bmsInstalled = isBlurMyShellInstalled();
+        const htbInstalled = isHideTopBarInstalled();
+
         const syncGroup = new Adw.PreferencesGroup({
-            title: 'Blur my Shell Pairing',
-            description: 'Installs calibrated Liquid Glass (Dark) and Liquid Glass (Dark Panel) pipelines and disables nested submenu blur.',
+            title: '1-Click Stack Sync',
+            description: 'Apply calibrated Liquid Glass pipelines and intellihide defaults to detected companions.',
         });
-        const syncRow = new Adw.ActionRow({
-            title: 'Sync Blur my Shell Pipelines',
-            subtitle: isBlurMyShellInstalled()
-                ? 'Updates pipelines, sets dynamic blur on dock & panel, and disables popup submenu double-rim.'
-                : 'Blur my Shell (blur-my-shell@aunetx) was not detected.',
+
+        const syncAllRow = new Adw.ActionRow({
+            title: 'Sync All Detected Companions',
+            subtitle: (bmsInstalled || htbInstalled)
+                ? 'Configures Blur my Shell and Hide Top Bar in a single step.'
+                : 'Install Blur my Shell or Hide Top Bar to enable automatic sync.',
         });
-        const syncButton = new Gtk.Button({
-            label: 'Sync Now',
+        const syncAllBtn = new Gtk.Button({
+            label: 'Sync All',
             valign: Gtk.Align.CENTER,
-            sensitive: isBlurMyShellInstalled(),
+            sensitive: bmsInstalled || htbInstalled,
             css_classes: ['suggested-action'],
         });
-        syncButton.connect('clicked', () => {
+        syncAllBtn.connect('clicked', () => {
+            const result = syncAllCompanions(settings);
+            window.add_toast(new Adw.Toast({ title: result.message }));
+        });
+        syncAllRow.add_suffix(syncAllBtn);
+        syncAllRow.set_activatable_widget(syncAllBtn);
+        syncGroup.add(syncAllRow);
+
+        const bmsRow = new Adw.ActionRow({
+            title: 'Sync Blur my Shell Pipelines',
+            subtitle: bmsInstalled
+                ? 'Installs Liquid Glass (Dark) & (Dark Panel) pipelines, dynamic blur, and disables popup submenu double-rim.'
+                : 'Blur my Shell (blur-my-shell@aunetx) was not detected.',
+        });
+        const bmsBtn = new Gtk.Button({
+            label: 'Sync',
+            valign: Gtk.Align.CENTER,
+            sensitive: bmsInstalled,
+        });
+        bmsBtn.connect('clicked', () => {
             const result = syncBlurMyShell(settings);
             window.add_toast(new Adw.Toast({ title: result.message }));
         });
-        syncRow.add_suffix(syncButton);
-        syncRow.set_activatable_widget(syncButton);
-        syncGroup.add(syncRow);
-        refrPage.add(syncGroup);
+        bmsRow.add_suffix(bmsBtn);
+        bmsRow.set_activatable_widget(bmsBtn);
+        syncGroup.add(bmsRow);
+
+        const htbRow = new Adw.ActionRow({
+            title: 'Sync Hide Top Bar (Intellihide)',
+            subtitle: htbInstalled
+                ? 'Auto-hides the floating top bar when a window is maximized and reveals it on hover or overview.'
+                : 'Hide Top Bar (hidetopbar@mathieu.bidon.ca) was not detected.',
+        });
+        const htbBtn = new Gtk.Button({
+            label: 'Sync',
+            valign: Gtk.Align.CENTER,
+            sensitive: htbInstalled,
+        });
+        htbBtn.connect('clicked', () => {
+            const result = syncHideTopBar();
+            window.add_toast(new Adw.Toast({ title: result.message }));
+        });
+        htbRow.add_suffix(htbBtn);
+        htbRow.set_activatable_widget(htbBtn);
+        syncGroup.add(htbRow);
+
+        stackPage.add(syncGroup);
+
+        const extGroup = new Adw.PreferencesGroup({
+            title: 'Recommended Companion Extensions',
+            description: 'Refract my Shell works gracefully alone, or pairs with these extensions for the complete desktop look.',
+        });
+
+        for (const ext of getCompanionStatus()) {
+            const row = new Adw.ActionRow({
+                title: ext.name,
+                subtitle: ext.role,
+            });
+            const badge = new Gtk.Label({
+                label: ext.installed ? 'Installed' : 'Not installed',
+                valign: Gtk.Align.CENTER,
+                margin_end: 8,
+                css_classes: ext.installed ? ['caption-heading', 'success'] : ['caption', 'dim-label'],
+            });
+            const openBtn = new Gtk.Button({
+                icon_name: 'external-link-symbolic',
+                valign: Gtk.Align.CENTER,
+                tooltip_text: `Open ${ext.name} on extensions.gnome.org`,
+                css_classes: ['flat'],
+            });
+            openBtn.connect('clicked', () => {
+                new Gtk.UriLauncher({ uri: ext.url }).launch(window, null, null);
+            });
+            row.add_suffix(badge);
+            row.add_suffix(openBtn);
+            extGroup.add(row);
+        }
+
+        stackPage.add(extGroup);
 
         window.add(topBarPage);
         window.add(controlsPage);
         window.add(refrPage);
+        window.add(stackPage);
     }
 }

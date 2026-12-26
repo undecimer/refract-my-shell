@@ -60,15 +60,15 @@ function getGlassSnippet() {
         const { declarations, body } = splitFragmentShader(source);
         const snippet = Cogl.Snippet.new(
             Cogl.SnippetHook.FRAGMENT,
-            `${declarations}\nvoid lgs_fragment() {\n${body}\n}`,
+            `${declarations}\nvoid rms_fragment() {\n${body}\n}`,
             null
         );
-        snippet.set_replace('lgs_fragment(); cogl_color_out *= cogl_color_in.a;');
+        snippet.set_replace('rms_fragment(); cogl_color_out *= cogl_color_in.a;');
         _cachedSnippet = snippet;
         return _cachedSnippet;
     } catch (e) {
         _shaderLoadFailed = true;
-        console.warn(`[Liquid Glass Shell] Refraction shader disabled: ${e.message}`);
+        console.warn(`[Refract my Shell] Refraction shader disabled: ${e.message}`);
         return null;
     }
 }
@@ -80,7 +80,7 @@ const UNIFORM_NAMES = [
 ];
 
 export const GlassRefractionEffect = GObject.registerClass({
-    GTypeName: 'LgsGlassRefractionEffect',
+    GTypeName: 'RmsGlassRefractionEffect',
 }, class GlassRefractionEffect extends Clutter.ShaderEffect {
     _init(params = {}) {
         super._init();
@@ -220,7 +220,7 @@ export const GlassRefractionEffect = GObject.registerClass({
             this._setUniform(t, 'u_tex_max_y', (t.usedH - 0.5) / t.texH);
 
             const layer = Clutter.LayerNode.new_to_framebuffer(t.framebuffer, t.pipeline);
-            layer.set_name('LgsGlass input');
+            layer.set_name('RmsGlass input');
             layer.add_child(new Clutter.ActorNode(actor, 255));
             node.add_child(layer);
 
@@ -230,7 +230,7 @@ export const GlassRefractionEffect = GObject.registerClass({
             t.pipeline.set_color(color);
 
             const output = new Clutter.PipelineNode(t.pipeline);
-            output.set_name('LgsGlass output');
+            output.set_name('RmsGlass output');
             const box = getReusableBox();
             box.init(0, 0, width, height);
             output.add_rectangle(box);
@@ -238,7 +238,7 @@ export const GlassRefractionEffect = GObject.registerClass({
         } catch (e) {
             this._failed = true;
             this.releaseTargets();
-            console.warn(`[Liquid Glass Shell] Refraction fallback: ${e.message}`);
+            console.warn(`[Refract my Shell] Refraction fallback: ${e.message}`);
             node.add_child(new Clutter.ActorNode(actor, -1));
         }
     }

@@ -1,7 +1,7 @@
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const PANEL_CORNERS_UUID = 'panel-corners@aunetx';
-const STYLE_CLASS = 'lgs-floating-topbar';
+const STYLE_CLASS = 'rms-floating-topbar';
 
 export class FloatingPanel {
     constructor(settings) {

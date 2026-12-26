@@ -1,7 +1,7 @@
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { GlassRefractionEffect } from './glassEffect.js';
 
-const EFFECT_NAME = 'lgs-glass-refraction';
+const EFFECT_NAME = 'rms-glass-refraction';
 const BMS_SKIP_CLASS = 'bms-popup-blur-skip';
 
 function hasClass(actor, name) {

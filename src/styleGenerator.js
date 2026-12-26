@@ -1,8 +1,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const STYLE_CLASS_FLOATING = 'lgs-floating-topbar';
-const STYLE_CLASS_CONTROLS = 'lgs-glass-controls';
+const STYLE_CLASS_FLOATING = 'rms-floating-topbar';
+const STYLE_CLASS_CONTROLS = 'rms-glass-controls';
 
 function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
@@ -471,7 +471,7 @@ export class StyleGenerator {
     constructor(settings) {
         this._settings = settings;
         this._loadedFile = null;
-        this._cacheDir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'liquid-glass-shell']);
+        this._cacheDir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'refract-my-shell']);
         this._cssPath = GLib.build_filenamev([this._cacheDir, 'generated.css']);
     }
 
