@@ -1,3 +1,4 @@
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { GlassRefractionEffect } from './glassEffect.js';
 
@@ -35,6 +36,18 @@ export class ElementRefraction {
         this._watchedActors = new Set();
         this._skippedSubmenus = new Set();
         this._effectiveTier = 'quality';
+
+        const onScaleOrMonitorChange = () => {
+            for (const effect of this._effects.values())
+                effect.releaseTargets();
+            this.refresh();
+        };
+        this._connect(Main.layoutManager, 'monitors-changed', onScaleOrMonitorChange);
+        this._connect(
+            St.ThemeContext.get_for_stage(global.stage),
+            'notify::scale-factor',
+            onScaleOrMonitorChange
+        );
     }
 
     _getRefractionFlags() {

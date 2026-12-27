@@ -11,12 +11,12 @@ uniform float u_tex_scale_y;
 uniform float u_tex_max_x;
 uniform float u_tex_max_y;
 
-float lgs_rounded_box_sdf(vec2 p, vec2 half_size, float r) {
+float rms_rounded_box_sdf(vec2 p, vec2 half_size, float r) {
     vec2 q = abs(p) - half_size + vec2(r);
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
-vec2 lgs_rounded_box_normal(vec2 p, vec2 half_size, float r) {
+vec2 rms_rounded_box_normal(vec2 p, vec2 half_size, float r) {
     vec2 q = abs(p) - half_size + vec2(r);
     vec2 s = sign(p);
     if (max(q.x, q.y) > 0.0) {
@@ -27,7 +27,7 @@ vec2 lgs_rounded_box_normal(vec2 p, vec2 half_size, float r) {
     return q.x > q.y ? vec2(s.x, 0.0) : vec2(0.0, s.y);
 }
 
-vec4 lgs_sample(vec2 logical_uv) {
+vec4 rms_sample(vec2 logical_uv) {
     vec2 uv = clamp(logical_uv * vec2(u_tex_scale_x, u_tex_scale_y),
                     vec2(0.0), vec2(u_tex_max_x, u_tex_max_y));
     return texture2D(cogl_sampler0, uv);
@@ -35,19 +35,18 @@ vec4 lgs_sample(vec2 logical_uv) {
 
 void main() {
     vec2 size = max(vec2(u_width, u_height), vec2(1.0));
-    vec2 safe_scale = max(vec2(u_tex_scale_x, u_tex_scale_y), vec2(0.0001));
-    vec2 logical_uv = cogl_tex_coord_in[0].st / safe_scale;
+    vec2 logical_uv = cogl_tex_coord_in[0].st;
     vec2 px = logical_uv * size;
     vec2 half_size = size * 0.5;
     vec2 centered = px - half_size;
 
     float r = clamp(u_radius, 0.0, min(half_size.x, half_size.y));
-    float sdf = lgs_rounded_box_sdf(centered, half_size, r);
+    float sdf = rms_rounded_box_sdf(centered, half_size, r);
     float dist_in = -sdf;
 
     // Outside the rounded silhouette, pass through untouched (preserves outer shadows).
     if (dist_in <= 0.0) {
-        cogl_color_out = lgs_sample(logical_uv);
+        cogl_color_out = rms_sample(logical_uv);
         return;
     }
 
@@ -56,7 +55,7 @@ void main() {
     float rim_w = max(u_rim_width, 0.25);
     float active_band = max(bezel, 0.65 + rim_w * 3.0);
     if (dist_in > active_band) {
-        cogl_color_out = lgs_sample(logical_uv);
+        cogl_color_out = rms_sample(logical_uv);
         return;
     }
 
@@ -64,19 +63,19 @@ void main() {
 
     // Smooth optical bend restricted tightly near the perimeter so inner text stays sharp.
     float bend_curve = pow(edge_t, 2.6);
-    vec2 normal = lgs_rounded_box_normal(centered, half_size, r);
+    vec2 normal = rms_rounded_box_normal(centered, half_size, r);
     vec2 disp_px = -normal * bend_curve * u_strength * min(bezel * 0.35, 6.0);
     vec2 refr_uv = logical_uv + disp_px / size;
 
     vec4 base;
     if (u_chromatic > 0.001 && edge_t > 0.05) {
         vec2 chroma_uv = (-normal * bend_curve * u_chromatic * 1.4) / size;
-        vec4 s_r = lgs_sample(refr_uv + chroma_uv);
-        vec4 s_g = lgs_sample(refr_uv);
-        vec4 s_b = lgs_sample(refr_uv - chroma_uv);
+        vec4 s_r = rms_sample(refr_uv + chroma_uv);
+        vec4 s_g = rms_sample(refr_uv);
+        vec4 s_b = rms_sample(refr_uv - chroma_uv);
         base = vec4(s_r.r, s_g.g, s_b.b, s_g.a);
     } else {
-        base = lgs_sample(refr_uv);
+        base = rms_sample(refr_uv);
     }
 
     // Razor-thin top-biased Fresnel specular edge rim (hairline, never thick/chalky).

@@ -100,6 +100,8 @@ export const GlassRefractionEffect = GObject.registerClass({
         this._visibleId = 0;
         this._styleChangedId = 0;
         this._watchedActor = null;
+        this._themeContext = null;
+        this._scaleChangedId = 0;
     }
 
     updateParams(params) {
@@ -108,11 +110,11 @@ export const GlassRefractionEffect = GObject.registerClass({
         this.queue_repaint();
     }
 
-    _readActorRadius(actor) {
+    _readActorRadius(actor, themeScale) {
         if (this._cachedRadius !== null)
             return this._cachedRadius;
 
-        let radius = this._params.radius;
+        let radius = this._params.radius * themeScale;
         try {
             if (actor instanceof St.Widget) {
                 const node = actor.get_theme_node();
@@ -133,18 +135,24 @@ export const GlassRefractionEffect = GObject.registerClass({
         return radius;
     }
 
-    _ensureTarget(context, width, height, resourceScale) {
+    _ensureTarget(context, x, y, width, height, resourceScale) {
         const usedW = Math.max(1, Math.ceil(width * resourceScale));
         const usedH = Math.max(1, Math.ceil(height * resourceScale));
 
         const current = this._target && this._target.context === context ? this._target : null;
-        if (!current || usedW > current.texW || usedH > current.texH) {
+        const needsRealloc = !current
+            || usedW > current.texW
+            || usedH > current.texH
+            || usedW * 2 <= current.texW
+            || usedH * 2 <= current.texH;
+
+        if (needsRealloc) {
             const snippet = getGlassSnippet();
             if (!snippet)
                 return null;
 
-            const texW = Math.ceil(usedW * 1.15);
-            const texH = Math.ceil(usedH * 1.15);
+            const texW = Math.max(1, Math.ceil(usedW * 1.15));
+            const texH = Math.max(1, Math.ceil(usedH * 1.15));
             const texture = Cogl.Texture2D.new_with_size(context, texW, texH);
             texture.set_components(Cogl.TextureComponents.RGBA);
             texture.allocate();
@@ -166,18 +174,30 @@ export const GlassRefractionEffect = GObject.registerClass({
             this._target = {
                 context, texture, framebuffer, pipeline, locations,
                 appliedUniforms: {},
-                texW, texH, usedW: 0, usedH: 0, logicalW: 0, logicalH: 0,
+                texW, texH, usedW: 0, usedH: 0,
+                logicalX: NaN, logicalY: NaN, logicalW: 0, logicalH: 0,
             };
         }
 
         const t = this._target;
-        if (t.usedW !== usedW || t.usedH !== usedH || t.logicalW !== width || t.logicalH !== height) {
+        const sizeChanged = t.usedW !== usedW || t.usedH !== usedH;
+        const boxChanged = sizeChanged
+            || t.logicalX !== x
+            || t.logicalY !== y
+            || t.logicalW !== width
+            || t.logicalH !== height;
+
+        if (sizeChanged) {
             t.usedW = usedW;
             t.usedH = usedH;
+            t.framebuffer.set_viewport(0, 0, usedW, usedH);
+        }
+        if (boxChanged) {
+            t.logicalX = x;
+            t.logicalY = y;
             t.logicalW = width;
             t.logicalH = height;
-            t.framebuffer.set_viewport(0, 0, usedW, usedH);
-            t.framebuffer.orthographic(0, 0, width, height, -1, 1);
+            t.framebuffer.orthographic(x, y, x + width, y + height, -1, 1);
         }
         return t;
     }
@@ -199,6 +219,12 @@ export const GlassRefractionEffect = GObject.registerClass({
             return;
         }
 
+        const [x, y, width, height] = actor.has_clip
+            ? actor.get_clip()
+            : [0, 0, actor.width, actor.height];
+        if (width <= 0 || height <= 0)
+            return;
+
         try {
             const fb = paintContext?.get_framebuffer?.();
             const context = fb ? fb.get_context() : this._target?.context;
@@ -207,23 +233,22 @@ export const GlassRefractionEffect = GObject.registerClass({
                 return;
             }
 
-            const width = actor.width;
-            const height = actor.height;
-            const scale = actor.get_resource_scale?.() ?? 1;
-            const t = this._ensureTarget(context, width, height, scale);
+            const resourceScale = Math.max(actor.get_resource_scale?.() ?? 1, 1);
+            const themeScale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            const t = this._ensureTarget(context, x, y, width, height, resourceScale);
             if (!t) {
                 node.add_child(new Clutter.ActorNode(actor, -1));
                 return;
             }
 
-            const radius = this._readActorRadius(actor) * scale;
+            const radius = this._readActorRadius(actor, themeScale);
             const p = this._params;
-            this._setUniform(t, 'u_width', width * scale);
-            this._setUniform(t, 'u_height', height * scale);
+            this._setUniform(t, 'u_width', width);
+            this._setUniform(t, 'u_height', height);
             this._setUniform(t, 'u_radius', radius);
-            this._setUniform(t, 'u_bezel', p.bezel * scale);
+            this._setUniform(t, 'u_bezel', p.bezel * themeScale);
             this._setUniform(t, 'u_strength', p.strength);
-            this._setUniform(t, 'u_rim_width', p.rimWidth * scale);
+            this._setUniform(t, 'u_rim_width', p.rimWidth * themeScale);
             this._setUniform(t, 'u_specular', p.specular);
             this._setUniform(t, 'u_chromatic', p.chromatic);
             this._setUniform(t, 'u_tex_scale_x', t.usedW / t.texW);
@@ -244,7 +269,7 @@ export const GlassRefractionEffect = GObject.registerClass({
             const output = new Clutter.PipelineNode(t.pipeline);
             output.set_name('RmsGlass output');
             const box = getReusableBox();
-            box.init(0, 0, width, height);
+            box.init(x, y, x + width, y + height);
             output.add_rectangle(box);
             node.add_child(output);
         } catch (e) {
@@ -271,11 +296,20 @@ export const GlassRefractionEffect = GObject.registerClass({
                 }
             }
         }
+        if (this._themeContext && this._scaleChangedId) {
+            try {
+                this._themeContext.disconnect(this._scaleChangedId);
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
         this._mappedId = 0;
         this._visibleId = 0;
         this._styleChangedId = 0;
         this._watchedActor = null;
         this._cachedRadius = null;
+        this._scaleChangedId = 0;
+        this._themeContext = null;
         this.releaseTargets();
 
         super.vfunc_set_actor(actor);
@@ -292,6 +326,12 @@ export const GlassRefractionEffect = GObject.registerClass({
             });
             this._styleChangedId = actor.connect('style-changed', () => {
                 this._cachedRadius = null;
+            });
+            this._themeContext = St.ThemeContext.get_for_stage(global.stage);
+            this._scaleChangedId = this._themeContext.connect('notify::scale-factor', () => {
+                this._cachedRadius = null;
+                this.releaseTargets();
+                this.queue_repaint();
             });
         }
     }

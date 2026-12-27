@@ -27,6 +27,8 @@ export class FloatingPanel {
 
         if (Main.layoutManager) {
             this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
+                if (this._applied)
+                    Main.layoutManager.panelBox.queue_relayout();
                 this._scheduleRealign(250);
             });
         }
@@ -34,6 +36,8 @@ export class FloatingPanel {
         try {
             const themeCtx = St.ThemeContext.get_for_stage(global.stage);
             this._scaleId = themeCtx.connect('notify::scale-factor', () => {
+                if (this._applied)
+                    Main.layoutManager.panelBox.queue_relayout();
                 this._scheduleRealign(250);
             });
         } catch (_e) {
