@@ -1,6 +1,7 @@
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { GlassRefractionEffect } from './glassEffect.js';
+import { computePanelButtonRadius } from './styleGenerator.js';
 
 const EFFECT_NAME = 'rms-glass-refraction';
 const BMS_SKIP_CLASS = 'bms-popup-blur-skip';
@@ -193,8 +194,9 @@ export class ElementRefraction {
 
         const updateBtn = btn => {
             const active = hasPseudo(btn, 'checked') || hasPseudo(btn, 'active');
+            const panelBtnRadius = computePanelButtonRadius(this._settings.get_int('panel-corner-radius'));
             if (enabled && active)
-                this._attachEffect(btn, 12);
+                this._attachEffect(btn, panelBtnRadius);
             else
                 this._detachEffect(btn);
         };

@@ -361,6 +361,27 @@ export function syncHideTopBar() {
 }
 
 /**
+ * Keeps Blur my Shell's panel corner radius aligned with Refract my Shell's
+ * floating top bar corner radius when Blur my Shell is installed.
+ */
+export function syncBlurMyShellPanelRadius(radius) {
+    const source = getExtensionSchemaSource(BMS_UUID);
+    if (!source)
+        return false;
+    const schema = source.lookup(`${BMS_SCHEMA_ID}.panel`, true);
+    if (!schema)
+        return false;
+    const panel = Gio.Settings.new_full(schema, null, null);
+    const target = Math.max(0, Math.round(radius));
+    if (panel.get_int('corner-radius') !== target) {
+        panel.set_int('corner-radius', target);
+        Gio.Settings.sync();
+        return true;
+    }
+    return false;
+}
+
+/**
  * Syncs all installed, syncable companion extensions in one shot.
  * Returns { ok: boolean, message: string }.
  */

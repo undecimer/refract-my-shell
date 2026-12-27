@@ -6,7 +6,7 @@ import { FloatingPanel } from './src/floatingPanel.js';
 import { StyleGenerator } from './src/styleGenerator.js';
 import { ElementRefraction } from './src/elementRefraction.js';
 import { PowerProfileWatcher, resolveEffectiveTier } from './src/powerProfile.js';
-import { applyBlurMyShellTier } from './src/companionSync.js';
+import { applyBlurMyShellTier, syncBlurMyShellPanelRadius } from './src/companionSync.js';
 
 const BMS_UUID = 'blur-my-shell@aunetx';
 
@@ -23,6 +23,10 @@ export default class RefractMyShellExtension extends Extension {
         this._settingsId = this._settings.connect('changed', () => {
             this._applyAll();
         });
+        this._radiusSyncId = this._settings.connect('changed::panel-corner-radius', () => {
+            if (this._settings.get_boolean('floating-panel'))
+                syncBlurMyShellPanelRadius(this._settings.get_int('panel-corner-radius'));
+        });
 
         this._applyAll();
     }
@@ -35,6 +39,8 @@ export default class RefractMyShellExtension extends Extension {
         const tier = resolveEffectiveTier(configured, this._powerWatcher?.activeProfile ?? 'balanced');
 
         this._floatingPanel?.apply();
+        if (this._settings.get_boolean('floating-panel'))
+            syncBlurMyShellPanelRadius(this._settings.get_int('panel-corner-radius'));
         this._styleGenerator?.apply(St).catch(e => {
             console.warn(`[Refract my Shell] Failed to apply stylesheet: ${e.message}`);
         });
@@ -52,6 +58,10 @@ export default class RefractMyShellExtension extends Extension {
     }
 
     disable() {
+        if (this._radiusSyncId && this._settings) {
+            this._settings.disconnect(this._radiusSyncId);
+            this._radiusSyncId = 0;
+        }
         if (this._settingsId && this._settings) {
             this._settings.disconnect(this._settingsId);
             this._settingsId = 0;

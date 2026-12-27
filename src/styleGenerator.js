@@ -12,6 +12,13 @@ function fmt(n, digits = 3) {
     return Number(n).toFixed(digits);
 }
 
+export function computePanelButtonRadius(panelCornerRadius) {
+    const r = Math.round(panelCornerRadius);
+    if (r <= 0)
+        return 0;
+    return Math.max(3, r - 4);
+}
+
 /**
  * Pure CSS builder so it can be unit-tested cleanly outside GNOME Shell.
  * Note: GNOME Shell St CSS only supports a single box-shadow per rule.
@@ -39,19 +46,21 @@ export function buildCss(cfg) {
         : '';
 
     if (cfg.floatingPanel) {
+        const panelR = Math.max(0, Math.round(cfg.panelCornerRadius));
+        const btnR = computePanelButtonRadius(panelR);
         sections.push(`/* === Floating Top Bar Pill (Parent Frame) === */
 #panel.${STYLE_CLASS_FLOATING} {
     margin: ${cfg.panelMarginTop}px ${cfg.panelMarginSides}px ${cfg.panelMarginBottom}px ${cfg.panelMarginSides}px !important;
-    padding: 0 4px !important;
-    border-radius: ${cfg.panelCornerRadius}px;${panelBgRule}
+    padding: 0 !important;
+    border-radius: ${panelR}px !important;${panelBgRule}
     border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
     box-shadow: 0 1px 5px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.02, 0, 0.45))}) !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING}.transparent-panel {
     margin: ${cfg.panelMarginTop}px ${cfg.panelMarginSides}px ${cfg.panelMarginBottom}px ${cfg.panelMarginSides}px !important;
-    padding: 0 4px !important;
-    border-radius: ${cfg.panelCornerRadius}px;
+    padding: 0 !important;
+    border-radius: ${panelR}px !important;
     background-color: transparent !important;
     border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
     box-shadow: 0 1px 5px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.02, 0, 0.45))}) !important;
@@ -66,10 +75,19 @@ export function buildCss(cfg) {
     box-shadow: none !important;
 }
 
-/* === Borderless Glassy Top Bar Button Highlights (Subitems) === */
+/* Symmetric outer horizontal inset (#panel ignores padding in Panel.vfunc_allocate) */
+#panel.${STYLE_CLASS_FLOATING} #panelLeft {
+    padding-left: 2px !important;
+}
+
+#panel.${STYLE_CLASS_FLOATING} #panelRight {
+    padding-right: 2px !important;
+}
+
+/* === Borderless Concentric Glassy Top Bar Button Highlights (Subitems) === */
 #panel.${STYLE_CLASS_FLOATING} .panel-button {
-    margin: 3px 1px;
-    border-radius: ${Math.max(4, cfg.panelCornerRadius - 4)}px;
+    margin: 3px 1px !important;
+    border-radius: ${btnR}px !important;
     border: none !important;
     transition-duration: 150ms;
 }
@@ -93,13 +111,21 @@ export function buildCss(cfg) {
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, ${fmt(clamp(panelHi * 1.08, 0, 0.35))}) !important;
 }
 
-#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display .clock {
-    border-radius: ${Math.max(4, cfg.panelCornerRadius - 4)}px;
+#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display .clock,
+#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display:hover .clock,
+#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display:focus .clock,
+#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display:active .clock,
+#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display:checked .clock,
+#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display:active .clock:hover,
+#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display:checked .clock:hover {
+    border-radius: ${btnR}px !important;
+    border: none !important;
     background-color: transparent !important;
     box-shadow: none !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING} .panel-button.screen-recording-indicator {
+    border-radius: ${btnR}px !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(224, 27, 36, 0.56) !important;
     background-gradient-end: rgba(192, 28, 40, 0.42) !important;
@@ -107,6 +133,7 @@ export function buildCss(cfg) {
 }
 
 #panel.${STYLE_CLASS_FLOATING} .panel-button.screen-sharing-indicator {
+    border-radius: ${btnR}px !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(255, 120, 0, 0.56) !important;
     background-gradient-end: rgba(230, 97, 0, 0.42) !important;
