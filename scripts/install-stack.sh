@@ -167,7 +167,7 @@ done
 if is_installed "hidetopbar@mathieu.bidon.ca"; then
     echo "[..] Configuring Hide Top Bar (intellihide)..."
     dconf write /org/gnome/shell/extensions/hidetopbar/enable-intellihide true
-    dconf write /org/gnome/shell/extensions/hidetopbar/enable-active-window false
+    dconf write /org/gnome/shell/extensions/hidetopbar/enable-active-window true
     dconf write /org/gnome/shell/extensions/hidetopbar/mouse-sensitive true
     dconf write /org/gnome/shell/extensions/hidetopbar/mouse-sensitive-fullscreen-window false
     dconf write /org/gnome/shell/extensions/hidetopbar/show-in-overview true

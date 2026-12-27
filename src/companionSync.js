@@ -347,7 +347,7 @@ export function syncHideTopBar() {
 
     const settings = Gio.Settings.new_full(schema, null, null);
     settings.set_boolean('enable-intellihide', true);
-    settings.set_boolean('enable-active-window', false);
+    settings.set_boolean('enable-active-window', true);
     settings.set_boolean('mouse-sensitive', true);
     settings.set_boolean('mouse-sensitive-fullscreen-window', false);
     settings.set_boolean('show-in-overview', true);
