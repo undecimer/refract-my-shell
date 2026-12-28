@@ -1,3 +1,4 @@
+import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { GlassRefractionEffect } from './glassEffect.js';
 
@@ -34,6 +35,36 @@ export class ElementRefraction {
         this._effects = new Map(); // actor -> effect
         this._watchedActors = new Set();
         this._skippedSubmenus = new Set();
+        this._powerMonitor = null;
+        this._powerId = 0;
+        try {
+            this._powerMonitor = Gio.PowerProfileMonitor.dup_default();
+            this._powerId = this._powerMonitor.connect('notify::power-profile', () => {
+                this.refresh();
+            });
+        } catch (_e) {
+            this._powerMonitor = null;
+        }
+    }
+
+    _getEffectiveProfile() {
+        const configured = this._settings.get_string('performance-profile') || 'quality';
+        const autoEco = this._settings.get_boolean('auto-eco-power-saver');
+        if (autoEco && this._powerMonitor?.power_saver_enabled)
+            return 'eco';
+        return configured;
+    }
+
+    _getRefractionFlags() {
+        const profile = this._getEffectiveProfile();
+        const enabled = this._settings.get_boolean('refraction-enabled') && profile !== 'eco';
+        return {
+            profile,
+            refrEnabled: enabled,
+            refrNotifs: enabled && this._settings.get_boolean('refract-notifications'),
+            refrPanel: enabled && profile === 'quality' && this._settings.get_boolean('refract-panel-active'),
+            refrToggles: enabled && profile === 'quality' && this._settings.get_boolean('refract-active-toggles'),
+        };
     }
 
     _connect(actor, signal, callback) {
@@ -102,10 +133,7 @@ export class ElementRefraction {
     }
 
     refresh() {
-        const refrEnabled = this._settings.get_boolean('refraction-enabled');
-        const refrNotifs = refrEnabled && this._settings.get_boolean('refract-notifications');
-        const refrPanel = refrEnabled && this._settings.get_boolean('refract-panel-active');
-        const refrToggles = refrEnabled && this._settings.get_boolean('refract-active-toggles');
+        const { refrEnabled, refrNotifs, refrPanel, refrToggles } = this._getRefractionFlags();
         const skipSubmenus = this._settings.get_boolean('subpanel-recessed');
 
         // 1. Notifications (banner tray + calendar message list)
@@ -180,10 +208,11 @@ export class ElementRefraction {
             if (!this._watchedActors.has(actor)) {
                 this._watchedActors.add(actor);
                 this._connect(actor, 'style-changed', () => {
-                    const live = this._settings.get_boolean('refraction-enabled')
-                        && this._settings.get_boolean('refract-panel-active');
-                    updateBtn(actor);
-                    if (!live)
+                    const { refrPanel: live } = this._getRefractionFlags();
+                    const active = hasPseudo(actor, 'checked') || hasPseudo(actor, 'active');
+                    if (live && active)
+                        this._attachEffect(actor, 12);
+                    else
                         this._detachEffect(actor);
                 });
                 this._connect(actor, 'destroy', () => {
@@ -204,8 +233,7 @@ export class ElementRefraction {
                 if (!this._watchedActors.has(actor)) {
                     this._watchedActors.add(actor);
                     this._connect(actor, 'style-changed', () => {
-                        const enabled = this._settings.get_boolean('refraction-enabled')
-                            && this._settings.get_boolean('refract-active-toggles');
+                        const { refrToggles: enabled } = this._getRefractionFlags();
                         if (enabled && hasPseudo(actor, 'checked'))
                             this._attachEffect(actor, 20);
                         else
@@ -225,6 +253,16 @@ export class ElementRefraction {
     }
 
     destroy() {
+        if (this._powerMonitor && this._powerId) {
+            try {
+                this._powerMonitor.disconnect(this._powerId);
+            } catch (_e) {
+                // Already disconnected
+            }
+        }
+        this._powerId = 0;
+        this._powerMonitor = null;
+
         for (const { actor, id } of this._connections) {
             try {
                 actor.disconnect(id);

@@ -223,9 +223,12 @@ export function syncBlurMyShell(rmsSettings) {
         return schema ? Gio.Settings.new_full(schema, null, null) : null;
     };
 
+    const profile = rmsSettings.get_string('performance-profile') || 'quality';
+    const useStaticBlur = profile !== 'quality';
+
     const dock = sub('dash-to-dock');
     if (dock) {
-        dock.set_boolean('static-blur', false);
+        dock.set_boolean('static-blur', useStaticBlur);
         dock.set_string('pipeline', 'pipeline_liquid_glass_dark');
         dock.set_string('pipeline-dark', 'pipeline_liquid_glass_dark');
         dock.set_string('pipeline-light', 'pipeline_liquid_glass');
@@ -234,7 +237,7 @@ export function syncBlurMyShell(rmsSettings) {
 
     const panel = sub('panel');
     if (panel) {
-        panel.set_boolean('static-blur', false);
+        panel.set_boolean('static-blur', useStaticBlur);
         panel.set_int('rounded-corners', 0);
         panel.set_int('corner-radius', rmsSettings.get_int('panel-corner-radius'));
         panel.set_boolean('override-background-dynamically', false);
@@ -264,9 +267,10 @@ export function syncBlurMyShell(rmsSettings) {
     }
 
     Gio.Settings.sync();
+    const modeNote = useStaticBlur ? 'static blur (iGPU/battery-friendly)' : 'dynamic Liquid Glass blur';
     return {
         ok: true,
-        message: 'Synced Liquid Glass pipelines & recommended settings to Blur my Shell.',
+        message: `Synced Liquid Glass pipelines (${modeNote}) to Blur my Shell.`,
     };
 }
 

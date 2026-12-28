@@ -39,6 +39,16 @@
       <range min="0.02" max="0.35"/>
       <summary>Top bar active button highlight opacity</summary>
     </key>
+    <key name="panel-fallback-background" type="b">
+      <default>true</default>
+      <summary>Use native dark smoked-glass panel background without Blur my Shell</summary>
+      <description>Keeps the floating top bar readable as a Libadwaita dark pill whenever Blur my Shell transparency is not active.</description>
+    </key>
+    <key name="panel-background-opacity" type="d">
+      <default>0.92</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Fallback top bar background opacity</summary>
+    </key>
     <key name="disable-panel-corners" type="b">
       <default>true</default>
       <summary>Disable Panel Corners extension while floating</summary>
@@ -82,6 +92,23 @@
     <key name="style-astra-monitor" type="b">
       <default>true</default>
       <summary>Match Astra Monitor round footer buttons</summary>
+    </key>
+
+    <!-- Performance & Power Profiles -->
+    <key name="performance-profile" type="s">
+      <choices>
+        <choice value="quality"/>
+        <choice value="balanced"/>
+        <choice value="eco"/>
+      </choices>
+      <default>'quality'</default>
+      <summary>Rendering performance profile</summary>
+      <description>quality: full GLSL refraction and dynamic blur sync; balanced: laptop/iGPU mode (notification refraction only, static blur sync); eco: zero-shader pure St CSS mode.</description>
+    </key>
+    <key name="auto-eco-power-saver" type="b">
+      <default>true</default>
+      <summary>Auto-switch to Eco mode in Power Saver</summary>
+      <description>Automatically disables GLSL refraction shaders while GNOME Power Saver mode is active.</description>
     </key>
 
     <!-- Per-Element GLSL Refraction -->

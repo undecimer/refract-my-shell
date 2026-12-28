@@ -33,20 +33,35 @@ export function buildCss(cfg) {
     const notifGlass = clamp(cfg.notificationGlassStrength, 0.04, 0.30);
     const panelBorder = clamp(cfg.panelBorderOpacity, 0, 0.25);
     const panelHi = clamp(cfg.panelHighlightOpacity, 0.02, 0.35);
+    const panelBgAlpha = clamp(cfg.panelBackgroundOpacity ?? 0.92, 0.0, 1.0);
+    const panelBgRule = cfg.panelFallbackBackground !== false
+        ? `\n    background-color: rgba(24, 24, 28, ${fmt(panelBgAlpha)}) !important;`
+        : '';
 
     if (cfg.floatingPanel) {
         sections.push(`/* === Floating Top Bar Pill (Parent Frame) === */
-#panel.${STYLE_CLASS_FLOATING},
+#panel.${STYLE_CLASS_FLOATING} {
+    margin: ${cfg.panelMarginTop}px ${cfg.panelMarginSides}px ${cfg.panelMarginBottom}px ${cfg.panelMarginSides}px !important;
+    padding: 0 4px !important;
+    border-radius: ${cfg.panelCornerRadius}px;${panelBgRule}
+    border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.02, 0, 0.45))}) !important;
+}
+
 #panel.${STYLE_CLASS_FLOATING}.transparent-panel {
     margin: ${cfg.panelMarginTop}px ${cfg.panelMarginSides}px ${cfg.panelMarginBottom}px ${cfg.panelMarginSides}px !important;
     padding: 0 4px !important;
     border-radius: ${cfg.panelCornerRadius}px;
+    background-color: transparent !important;
     border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
     box-shadow: 0 1px 5px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.02, 0, 0.45))}) !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING}:overview,
-#panel.${STYLE_CLASS_FLOATING}.transparent-panel:overview {
+#panel.${STYLE_CLASS_FLOATING}.transparent-panel:overview,
+#panel.${STYLE_CLASS_FLOATING}.unlock-screen,
+#panel.${STYLE_CLASS_FLOATING}.login-screen {
+    background-color: transparent !important;
     border-color: transparent !important;
     box-shadow: none !important;
 }
@@ -114,7 +129,11 @@ export function buildCss(cfg) {
 .bms-popup-background-dark .quick-settings .icon-button,
 .bms-popup-background-dark .quick-settings .quick-settings-system-item .button,
 .bms-popup-background-dark .quick-settings .quick-settings-system-item .icon-button,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item${astraSel} {
+.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item,
+.quick-settings .icon-button,
+.quick-settings .quick-settings-system-item .button,
+.quick-settings .quick-settings-system-item .icon-button,
+.quick-settings .quick-settings-system-item .power-item${astraSel} {
     color: rgba(255, 255, 255, 0.92) !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -128,7 +147,11 @@ export function buildCss(cfg) {
 .bms-popup-background-dark .quick-settings .icon-button:hover,
 .bms-popup-background-dark .quick-settings .quick-settings-system-item .button:hover,
 .bms-popup-background-dark .quick-settings .quick-settings-system-item .icon-button:hover,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item:hover${astraHoverSel} {
+.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item:hover,
+.quick-settings .icon-button:hover,
+.quick-settings .quick-settings-system-item .button:hover,
+.quick-settings .quick-settings-system-item .icon-button:hover,
+.quick-settings .quick-settings-system-item .power-item:hover${astraHoverSel} {
     background-gradient-start: rgba(255, 255, 255, 0.15) !important;
     background-gradient-end: rgba(255, 255, 255, 0.06) !important;
     border-color: rgba(255, 255, 255, 0.07) !important;
@@ -138,7 +161,11 @@ export function buildCss(cfg) {
 .bms-popup-background-dark .quick-settings .icon-button:active,
 .bms-popup-background-dark .quick-settings .quick-settings-system-item .button:active,
 .bms-popup-background-dark .quick-settings .quick-settings-system-item .icon-button:active,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item:active${astraActiveSel} {
+.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item:active,
+.quick-settings .icon-button:active,
+.quick-settings .quick-settings-system-item .button:active,
+.quick-settings .quick-settings-system-item .icon-button:active,
+.quick-settings .quick-settings-system-item .power-item:active${astraActiveSel} {
     background-gradient-start: rgba(0, 0, 0, 0.12) !important;
     background-gradient-end: rgba(255, 255, 255, 0.06) !important;
     border-color: rgba(255, 255, 255, 0.035) !important;
@@ -146,7 +173,8 @@ export function buildCss(cfg) {
 }
 
 /* === OFF Toggles: Recessed Glass Wells === */
-.bms-popup-background-dark .quick-settings .quick-toggle {
+.bms-popup-background-dark .quick-settings .quick-toggle,
+.quick-settings .quick-toggle {
     color: rgba(255, 255, 255, 0.86) !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -157,7 +185,8 @@ export function buildCss(cfg) {
     transition-duration: 140ms;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle:hover {
+.bms-popup-background-dark .quick-settings .quick-toggle:hover,
+.quick-settings .quick-toggle:hover {
     color: rgba(255, 255, 255, 0.95) !important;
     background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.28, 0, 0.25))}) !important;
     background-gradient-end: rgba(255, 255, 255, 0.08) !important;
@@ -165,17 +194,20 @@ export function buildCss(cfg) {
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(depth * 0.75, 0, 0.5))}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle:active {
+.bms-popup-background-dark .quick-settings .quick-toggle:active,
+.quick-settings .quick-toggle:active {
     background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.75, 0, 0.5))}) !important;
     background-gradient-end: rgba(255, 255, 255, 0.03) !important;
     box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(depth + 0.08, 0, 0.65))}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle {
+.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle,
+.quick-settings .quick-toggle-has-menu .quick-toggle {
     border-right: none !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button {
+.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button,
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button {
     color: rgba(255, 255, 255, 0.86) !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -187,7 +219,8 @@ export function buildCss(cfg) {
     transition-duration: 140ms;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover {
+.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover {
     background-gradient-start: rgba(0, 0, 0, 0.05) !important;
     background-gradient-end: rgba(255, 255, 255, 0.09) !important;
     border-color: rgba(255, 255, 255, 0.06) !important;
@@ -195,14 +228,16 @@ export function buildCss(cfg) {
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(depth * 0.7, 0, 0.45))}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active {
+.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active,
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active {
     background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.7, 0, 0.5))}) !important;
     background-gradient-end: rgba(255, 255, 255, 0.03) !important;
     box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(depth + 0.08, 0, 0.65))}) !important;
 }
 
 /* === ON Toggles: Raised Backlit Translucent Accent Glass Keys === */
-.bms-popup-background-dark .quick-settings .quick-toggle:checked {
+.bms-popup-background-dark .quick-settings .quick-toggle:checked,
+.quick-settings .quick-toggle:checked {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -213,7 +248,9 @@ export function buildCss(cfg) {
 }
 
 .bms-popup-background-dark .quick-settings .quick-toggle:checked:hover,
-.bms-popup-background-dark .quick-settings .quick-toggle:hover:checked {
+.bms-popup-background-dark .quick-settings .quick-toggle:hover:checked,
+.quick-settings .quick-toggle:checked:hover,
+.quick-settings .quick-toggle:hover:checked {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -224,7 +261,9 @@ export function buildCss(cfg) {
 }
 
 .bms-popup-background-dark .quick-settings .quick-toggle:checked:active,
-.bms-popup-background-dark .quick-settings .quick-toggle:active:checked {
+.bms-popup-background-dark .quick-settings .quick-toggle:active:checked,
+.quick-settings .quick-toggle:checked:active,
+.quick-settings .quick-toggle:active:checked {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -233,11 +272,13 @@ export function buildCss(cfg) {
     box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle:checked {
+.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle:checked,
+.quick-settings .quick-toggle-has-menu .quick-toggle:checked {
     border-right: none !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked {
+.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked,
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -248,7 +289,8 @@ export function buildCss(cfg) {
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover {
+.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover {
     color: -st-accent-fg-color !important;
     background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 14%), ${fmt(clamp(accentHoverStart - 0.03, 0.03, 0.68), 2)}) !important;
     background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(clamp(accentHoverEnd - 0.03, 0.05, 0.74), 2)}) !important;
@@ -257,14 +299,16 @@ export function buildCss(cfg) {
     box-shadow: 0 2px 6px st-transparentize(-st-accent-color, ${fmt(clamp(accentGlowAlpha - 0.06, 0.45, 0.88), 2)}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active {
+.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active {
     background-gradient-start: st-transparentize(st-darken(-st-accent-color, 4%), ${fmt(accentActiveStart, 2)}) !important;
     background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 6%), ${fmt(accentActiveEnd, 2)}) !important;
     box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28) !important;
 }
 
 /* === Slider, Calendar Today & Popup Menu Rows === */
-.bms-popup-background-dark .quick-settings .slider {
+.bms-popup-background-dark .quick-settings .slider,
+.quick-settings .slider {
     -barlevel-background-color: rgba(0, 0, 0, 0.22) !important;
     -barlevel-active-background-color: st-transparentize(-st-accent-color, 0.14) !important;
     -barlevel-border-color: transparent !important;
@@ -273,7 +317,10 @@ export function buildCss(cfg) {
 
 .bms-popup-background-dark .calendar .calendar-day.calendar-today,
 .bms-popup-background-dark .calendar .calendar-day.calendar-today:selected,
-.bms-popup-background-dark .calendar .calendar-day.calendar-today:checked {
+.bms-popup-background-dark .calendar .calendar-day.calendar-today:checked,
+.calendar .calendar-day.calendar-today,
+.calendar .calendar-day.calendar-today:selected,
+.calendar .calendar-day.calendar-today:checked {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -284,12 +331,16 @@ export function buildCss(cfg) {
 }
 
 .bms-popup-background-dark .popup-menu-item,
-.bms-popup-background-dark .quick-toggle-menu .popup-menu-item {
+.bms-popup-background-dark .quick-toggle-menu .popup-menu-item,
+.popup-menu-item,
+.quick-toggle-menu .popup-menu-item {
     border-radius: 10px;
 }
 
 .bms-popup-background-dark .popup-menu-item:hover,
-.bms-popup-background-dark .quick-toggle-menu .popup-menu-item:hover {
+.bms-popup-background-dark .quick-toggle-menu .popup-menu-item:hover,
+.popup-menu-item:hover,
+.quick-toggle-menu .popup-menu-item:hover {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(255, 255, 255, 0.10) !important;
@@ -298,7 +349,9 @@ export function buildCss(cfg) {
 }
 
 .bms-popup-background-dark .popup-menu-item:active,
-.bms-popup-background-dark .quick-toggle-menu .popup-menu-item:active {
+.bms-popup-background-dark .quick-toggle-menu .popup-menu-item:active,
+.popup-menu-item:active,
+.quick-toggle-menu .popup-menu-item:active {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(0, 0, 0, 0.14) !important;
@@ -306,7 +359,8 @@ export function buildCss(cfg) {
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28) !important;
 }
 
-.bms-popup-background-dark .popup-separator-menu-item .popup-separator-menu-item-separator {
+.bms-popup-background-dark .popup-separator-menu-item .popup-separator-menu-item-separator,
+.popup-separator-menu-item .popup-separator-menu-item-separator {
     background-color: rgba(255, 255, 255, 0.07) !important;
 }`);
     }
@@ -316,7 +370,9 @@ export function buildCss(cfg) {
 .bms-popup-background-dark .quick-settings .quick-toggle-menu,
 .bms-popup-surface-dark .quick-settings .quick-toggle-menu,
 .bms-popup-background-dark .quick-toggle-menu,
-.bms-popup-surface-dark .quick-toggle-menu {
+.bms-popup-surface-dark .quick-toggle-menu,
+.quick-settings .quick-toggle-menu,
+.quick-toggle-menu {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(0, 0, 0, 0.20) !important;
@@ -327,7 +383,8 @@ export function buildCss(cfg) {
 }
 
 .bms-popup-background-dark .quick-toggle-menu .header .icon,
-.bms-popup-surface-dark .quick-toggle-menu .header .icon {
+.bms-popup-surface-dark .quick-toggle-menu .header .icon,
+.quick-toggle-menu .header .icon {
     color: rgba(255, 255, 255, 0.88) !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -338,7 +395,8 @@ export function buildCss(cfg) {
 }
 
 .bms-popup-background-dark .quick-toggle-menu .header .icon.active,
-.bms-popup-surface-dark .quick-toggle-menu .header .icon.active {
+.bms-popup-surface-dark .quick-toggle-menu .header .icon.active,
+.quick-toggle-menu .header .icon.active {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -363,7 +421,9 @@ export function buildCss(cfg) {
 .bms-popup-background-dark .message-list .message,
 .bms-popup-surface-dark .message-list .message,
 .bms-popup-background-dark .notification-banner,
-.bms-popup-surface-dark .notification-banner {
+.bms-popup-surface-dark .notification-banner,
+.message-list .message,
+.notification-banner {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(255, 255, 255, ${gTop}) !important;
@@ -377,7 +437,9 @@ export function buildCss(cfg) {
 .bms-popup-background-dark .message-list .message:hover,
 .bms-popup-surface-dark .message-list .message:hover,
 .bms-popup-background-dark .notification-banner:hover,
-.bms-popup-surface-dark .notification-banner:hover {
+.bms-popup-surface-dark .notification-banner:hover,
+.message-list .message:hover,
+.notification-banner:hover {
     background-gradient-start: rgba(255, 255, 255, ${gHoverTop}) !important;
     background-gradient-end: rgba(255, 255, 255, ${gHoverBot}) !important;
     border-color: rgba(255, 255, 255, 0.15) !important;
@@ -385,7 +447,8 @@ export function buildCss(cfg) {
 
 /* Stacked notification depth cards */
 .bms-popup-background-dark .message-list .message:second-in-stack,
-.bms-popup-surface-dark .message-list .message:second-in-stack {
+.bms-popup-surface-dark .message-list .message:second-in-stack,
+.message-list .message:second-in-stack {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(255, 255, 255, ${gSecondTop}) !important;
@@ -395,7 +458,8 @@ export function buildCss(cfg) {
 }
 
 .bms-popup-background-dark .message-list .message:lower-in-stack,
-.bms-popup-surface-dark .message-list .message:lower-in-stack {
+.bms-popup-surface-dark .message-list .message:lower-in-stack,
+.message-list .message:lower-in-stack {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(255, 255, 255, ${gLowerTop}) !important;
@@ -407,7 +471,10 @@ export function buildCss(cfg) {
 /* Notification close & expand circular glass pills */
 .bms-popup-background-dark .message .message-header .message-close-button,
 .bms-popup-background-dark .message .message-header .message-expand-button,
-.bms-popup-background-dark .message-notification-group .message-collapse-button {
+.bms-popup-background-dark .message-notification-group .message-collapse-button,
+.message .message-header .message-close-button,
+.message .message-header .message-expand-button,
+.message-notification-group .message-collapse-button {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(255, 255, 255, 0.12) !important;
@@ -419,7 +486,10 @@ export function buildCss(cfg) {
 /* Calendar / Events / Weather recessed smoked glass cards */
 .bms-popup-background-dark .events-button,
 .bms-popup-background-dark .world-clocks-button,
-.bms-popup-background-dark .weather-button {
+.bms-popup-background-dark .weather-button,
+.events-button,
+.world-clocks-button,
+.weather-button {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: rgba(0, 0, 0, 0.16) !important;
@@ -430,7 +500,10 @@ export function buildCss(cfg) {
 
 .bms-popup-background-dark .events-button:hover,
 .bms-popup-background-dark .world-clocks-button:hover,
-.bms-popup-background-dark .weather-button:hover {
+.bms-popup-background-dark .weather-button:hover,
+.events-button:hover,
+.world-clocks-button:hover,
+.weather-button:hover {
     background-gradient-start: rgba(0, 0, 0, 0.08) !important;
     background-gradient-end: rgba(255, 255, 255, 0.08) !important;
     border-color: rgba(255, 255, 255, 0.065) !important;
@@ -449,6 +522,8 @@ export function readConfigFromSettings(settings) {
         panelCornerRadius: settings.get_int('panel-corner-radius'),
         panelBorderOpacity: settings.get_double('panel-border-opacity'),
         panelHighlightOpacity: settings.get_double('panel-highlight-opacity'),
+        panelFallbackBackground: settings.get_boolean('panel-fallback-background'),
+        panelBackgroundOpacity: settings.get_double('panel-background-opacity'),
         disablePanelCorners: settings.get_boolean('disable-panel-corners'),
 
         glassControls: settings.get_boolean('glass-controls'),

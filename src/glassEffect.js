@@ -95,16 +95,24 @@ export const GlassRefractionEffect = GObject.registerClass({
         };
         this._target = null;
         this._failed = false;
+        this._cachedRadius = null;
         this._mappedId = 0;
+        this._visibleId = 0;
+        this._styleChangedId = 0;
         this._watchedActor = null;
     }
 
     updateParams(params) {
         Object.assign(this._params, params);
+        this._cachedRadius = null;
         this.queue_repaint();
     }
 
     _readActorRadius(actor) {
+        if (this._cachedRadius !== null)
+            return this._cachedRadius;
+
+        let radius = this._params.radius;
         try {
             if (actor instanceof St.Widget) {
                 const node = actor.get_theme_node();
@@ -115,13 +123,14 @@ export const GlassRefractionEffect = GObject.registerClass({
                     const br = node.get_border_radius(St.Corner.BOTTOMRIGHT);
                     const maxR = Math.max(tl, tr, bl, br);
                     if (maxR > 0)
-                        return maxR;
+                        radius = maxR;
                 }
             }
         } catch (_e) {
             // Fall back to configured radius
         }
-        return this._params.radius;
+        this._cachedRadius = radius;
+        return radius;
     }
 
     _ensureTarget(context, width, height, resourceScale) {
@@ -156,6 +165,7 @@ export const GlassRefractionEffect = GObject.registerClass({
 
             this._target = {
                 context, texture, framebuffer, pipeline, locations,
+                appliedUniforms: {},
                 texW, texH, usedW: 0, usedH: 0, logicalW: 0, logicalH: 0,
             };
         }
@@ -174,8 +184,10 @@ export const GlassRefractionEffect = GObject.registerClass({
 
     _setUniform(t, name, value) {
         const loc = t.locations[name];
-        if (loc >= 0)
+        if (loc >= 0 && t.appliedUniforms[name] !== value) {
             t.pipeline.set_uniform_1f(loc, value);
+            t.appliedUniforms[name] = value;
+        }
     }
 
     vfunc_paint(node, paintContext, flags) {
@@ -248,15 +260,22 @@ export const GlassRefractionEffect = GObject.registerClass({
     }
 
     vfunc_set_actor(actor) {
-        if (this._watchedActor && this._mappedId) {
-            try {
-                this._watchedActor.disconnect(this._mappedId);
-            } catch (_e) {
-                // Actor already destroyed
+        if (this._watchedActor) {
+            for (const id of [this._mappedId, this._visibleId, this._styleChangedId]) {
+                if (!id)
+                    continue;
+                try {
+                    this._watchedActor.disconnect(id);
+                } catch (_e) {
+                    // Actor already destroyed
+                }
             }
         }
         this._mappedId = 0;
+        this._visibleId = 0;
+        this._styleChangedId = 0;
         this._watchedActor = null;
+        this._cachedRadius = null;
         this.releaseTargets();
 
         super.vfunc_set_actor(actor);
@@ -266,6 +285,13 @@ export const GlassRefractionEffect = GObject.registerClass({
             this._mappedId = actor.connect('notify::mapped', () => {
                 if (!actor.mapped)
                     this.releaseTargets();
+            });
+            this._visibleId = actor.connect('notify::visible', () => {
+                if (!actor.visible)
+                    this.releaseTargets();
+            });
+            this._styleChangedId = actor.connect('style-changed', () => {
+                this._cachedRadius = null;
             });
         }
     }

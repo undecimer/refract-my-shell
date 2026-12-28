@@ -83,6 +83,14 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         addSwitchRow(
             barStyleGroup,
             settings,
+            'panel-fallback-background',
+            'Standalone dark smoked-glass bar',
+            'Keeps the floating top bar readable as a Libadwaita dark pill when Blur my Shell is disabled.'
+        );
+        addSpinRow(barStyleGroup, settings, 'panel-background-opacity', 'Standalone bar opacity', 0.0, 1.0, 0.02, 2);
+        addSwitchRow(
+            barStyleGroup,
+            settings,
             'disable-panel-corners',
             'Disable Panel Corners while floating',
             'Avoids corner cutouts hanging off the screen edges.'
@@ -143,6 +151,38 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             title: 'Refraction',
             icon_name: 'weather-clear-night-symbolic',
         });
+
+        const perfGroup = new Adw.PreferencesGroup({
+            title: 'Performance & Power',
+            description: 'Tune shader and blur overhead for discrete GPUs, laptop iGPUs, or maximum battery life.',
+        });
+        const profileValues = ['quality', 'balanced', 'eco'];
+        const profileModel = Gtk.StringList.new([
+            'Quality (Discrete GPU)',
+            'Balanced (Laptop / iGPU)',
+            'Eco (Zero-Shader CSS Only)',
+        ]);
+        const profileRow = new Adw.ComboRow({
+            title: 'Performance profile',
+            subtitle: 'Balanced limits shaders to transient notifications & syncs static blur. Eco disables all shaders.',
+            model: profileModel,
+        });
+        const curProfile = settings.get_string('performance-profile');
+        profileRow.set_selected(Math.max(0, profileValues.indexOf(curProfile)));
+        profileRow.connect('notify::selected', () => {
+            const idx = profileRow.get_selected();
+            if (idx >= 0 && idx < profileValues.length)
+                settings.set_string('performance-profile', profileValues[idx]);
+        });
+        perfGroup.add(profileRow);
+        addSwitchRow(
+            perfGroup,
+            settings,
+            'auto-eco-power-saver',
+            'Auto-switch to Eco in Power Saver',
+            'Suspends all GLSL refraction effects while GNOME Power Saver mode is active.'
+        );
+        refrPage.add(perfGroup);
 
         const refrGroup = new Adw.PreferencesGroup({
             title: 'Per-Element GLSL Optical Refraction',

@@ -28,7 +28,13 @@
   - **Recessed subpanels:** Adds `bms-popup-blur-skip` on `.quick-toggle-menu` so Blur my Shell never draws a nested double-rim inside subpanels.
 - **Distinct Stacked Notifications:** Raised frosted-glass cards with clean spacing and progressive depth dimming for `:second-in-stack` and `:lower-in-stack` notifications.
 - **Optional Per-Element GLSL Refraction:** Lightweight rounded-rectangle SDF optical edge bend, top-biased Fresnel specular rim, and subtle chromatic dispersion for notifications, active top bar pills, and (opt-in) active Quick Settings toggles.
-- **Companion Stack Detection & 1-Click Sync:** Built-in **Companion Stack** preferences page that detects installed companion extensions, links directly to `extensions.gnome.org`, and syncs calibrated **Blur my Shell** Liquid Glass pipelines + **Hide Top Bar** intellihide defaults in one click.
+- **Performance & Power Profiles (dGPU / iGPU / Battery):**
+  - **`Quality`:** Full GLSL optical refraction + dynamic Blur my Shell Liquid Glass pipeline sync (`static-blur=false`).
+  - **`Balanced` (Laptop / iGPU):** Suppresses persistent top-bar offscreen FBOs so live meters never trigger shader passes, keeps optimized refraction only on transient notifications, and syncs Blur my Shell with wallpaper-cached `static-blur=true`.
+  - **`Eco`:** Zero-shader pure St CSS mode (`0.00 W` shader overhead) with standalone dark smoked-glass top bar, physical glass-neumorphic controls, and frosted stacked notifications.
+  - **Auto-Eco in Power Saver:** Automatically drops to `Eco` whenever GNOME Power Saver mode (`Gio.PowerProfileMonitor`) is active.
+- **Analytical SDF Refraction & Paint Optimizations:** Exact analytical rounded-box gradient (no 4-tap finite-difference SDF evaluations), interior early-exit fast path (skips ~80% of interior pixels), cached border-radius lookups, dirty-checked shader uniforms, and automatic FBO release when actors hide or unmap.
+- **Companion Stack Detection & 1-Click Sync:** Built-in **Companion Stack** preferences page that detects installed companion extensions, links directly to `extensions.gnome.org`, and syncs calibrated **Blur my Shell** pipelines + **Hide Top Bar** intellihide defaults in one click (and works cleanly standalone without Blur my Shell).
 
 ## Companion Stack
 

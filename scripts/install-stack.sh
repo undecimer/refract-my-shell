@@ -9,11 +9,20 @@ REPO_SLUG="undecimer/refract-my-shell"
 RMS_UUID="refract-my-shell@undecimer.github.io"
 ASSUME_YES=0
 NO_OPTIONAL=0
+PROFILE=""
 
-for arg in "$@"; do
-    case "$arg" in
-        -y|--yes) ASSUME_YES=1 ;;
-        --no-optional) NO_OPTIONAL=1 ;;
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -y|--yes) ASSUME_YES=1; shift ;;
+        --no-optional) NO_OPTIONAL=1; shift ;;
+        --profile)
+            PROFILE="${2:-}"
+            if [[ "$PROFILE" != "quality" && "$PROFILE" != "balanced" && "$PROFILE" != "eco" ]]; then
+                echo "Error: --profile must be one of: quality, balanced, eco" >&2
+                exit 1
+            fi
+            shift 2
+            ;;
         -h|--help)
             cat <<'EOF'
 Usage: install-stack.sh [OPTIONS]
@@ -23,14 +32,15 @@ Installs Refract my Shell and its recommended GNOME Shell companion stack:
   Optional: Astra Monitor
 
 Options:
-  -y, --yes         Skip confirmation prompt
-  --no-optional     Skip optional extensions (Astra Monitor)
-  -h, --help        Show this help message
+  -y, --yes                       Skip confirmation prompt
+  --no-optional                   Skip optional extensions (Astra Monitor)
+  --profile <quality|balanced|eco> Set performance profile before syncing Blur my Shell
+  -h, --help                      Show this help message
 EOF
             exit 0
             ;;
         *)
-            echo "Unknown option: $arg" >&2
+            echo "Unknown option: $1" >&2
             exit 1
             ;;
     esac
@@ -165,8 +175,12 @@ if is_installed "hidetopbar@mathieu.bidon.ca"; then
     echo "[OK] Hide Top Bar configured."
 fi
 
-# 4. Sync Blur my Shell Liquid Glass pipelines (if gjs & schema available)
+# 4. Apply optional performance profile & sync Blur my Shell pipelines
 EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$RMS_UUID"
+if [[ -n "$PROFILE" && -d "$EXT_DIR/schemas" ]] && command -v gsettings >/dev/null 2>&1; then
+    echo "[..] Setting Refract my Shell performance profile to '$PROFILE'..."
+    gsettings --schemadir "$EXT_DIR/schemas" set org.gnome.shell.extensions.refract-my-shell performance-profile "$PROFILE" || true
+fi
 if is_installed "blur-my-shell@aunetx" && command -v gjs >/dev/null 2>&1 && [[ -f "$EXT_DIR/src/companionSync.js" ]]; then
     echo "[..] Syncing calibrated Liquid Glass pipelines to Blur my Shell..."
     cat > "$TMP_DIR/sync_bms.mjs" <<EOF
