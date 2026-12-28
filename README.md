@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="assets/icon.svg" width="128" height="128" alt="Refract my Shell icon">
+  <img src="assets/banner.png" alt="Refract my Shell">
 </p>
-
-<h1 align="center">Refract my Shell</h1>
 
 <p align="center">
   A Liquid Glass companion extension for <strong>GNOME Shell 48–51</strong> — floating top bar, physical glass-neumorphic controls, distinct frosted notifications, per-element GLSL optical refraction, and 1-click companion stack sync.
