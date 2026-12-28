@@ -1,5 +1,6 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import { resolveEffectiveTier } from './powerProfile.js';
 
 const BMS_UUID = 'blur-my-shell@aunetx';
 const BMS_SCHEMA_ID = 'org.gnome.shell.extensions.blur-my-shell';
@@ -129,12 +130,63 @@ export function isHideTopBarInstalled() {
     return Boolean(source?.lookup(HTB_SCHEMA_ID, true));
 }
 
+function setBoolIfChanged(settings, key, val) {
+    if (settings.get_boolean(key) !== val) {
+        settings.set_boolean(key, val);
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Lightweight live switcher for Blur my Shell blur / static-blur flags matching the resolved tier:
+ *   quality  -> blur=true,  static-blur=false (real-time dynamic Liquid Glass)
+ *   balanced -> blur=true,  static-blur=true  (wallpaper-cached static blur)
+ *   eco      -> blur=false, static-blur=true  (off / opaque standalone smoked glass)
+ */
+export function applyBlurMyShellTier(tier) {
+    const source = getExtensionSchemaSource(BMS_UUID);
+    if (!source) {
+        return {
+            ok: false,
+            changed: false,
+            tier,
+            message: 'Blur my Shell schema not found. Install blur-my-shell@aunetx first.',
+        };
+    }
+
+    const blurOn = tier !== 'eco';
+    const staticBlur = tier !== 'quality';
+    let changed = false;
+
+    for (const comp of ['panel', 'dash-to-dock', 'popup']) {
+        const schema = source.lookup(`${BMS_SCHEMA_ID}.${comp}`, true);
+        if (!schema)
+            continue;
+        const s = Gio.Settings.new_full(schema, null, null);
+        if (setBoolIfChanged(s, 'blur', blurOn))
+            changed = true;
+        if (setBoolIfChanged(s, 'static-blur', staticBlur))
+            changed = true;
+    }
+
+    if (changed)
+        Gio.Settings.sync();
+
+    return {
+        ok: true,
+        changed,
+        tier,
+        message: `Applied Blur my Shell tier '${tier}' (blur=${blurOn}, static-blur=${staticBlur}).`,
+    };
+}
+
 /**
  * Installs/updates calibrated Liquid Glass (Dark) and Liquid Glass (Dark Panel)
  * pipelines inside Blur my Shell and applies clean companion settings.
  * Returns { ok: boolean, message: string }.
  */
-export function syncBlurMyShell(rmsSettings) {
+export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
     const source = getExtensionSchemaSource(BMS_UUID);
     if (!source) {
         return {
@@ -223,12 +275,11 @@ export function syncBlurMyShell(rmsSettings) {
         return schema ? Gio.Settings.new_full(schema, null, null) : null;
     };
 
-    const profile = rmsSettings.get_string('performance-profile') || 'quality';
-    const useStaticBlur = profile !== 'quality';
+    const tier = resolvedTier
+        || resolveEffectiveTier(rmsSettings.get_string('performance-profile') || 'auto', 'balanced');
 
     const dock = sub('dash-to-dock');
     if (dock) {
-        dock.set_boolean('static-blur', useStaticBlur);
         dock.set_string('pipeline', 'pipeline_liquid_glass_dark');
         dock.set_string('pipeline-dark', 'pipeline_liquid_glass_dark');
         dock.set_string('pipeline-light', 'pipeline_liquid_glass');
@@ -237,7 +288,6 @@ export function syncBlurMyShell(rmsSettings) {
 
     const panel = sub('panel');
     if (panel) {
-        panel.set_boolean('static-blur', useStaticBlur);
         panel.set_int('rounded-corners', 0);
         panel.set_int('corner-radius', rmsSettings.get_int('panel-corner-radius'));
         panel.set_boolean('override-background-dynamically', false);
@@ -266,8 +316,11 @@ export function syncBlurMyShell(rmsSettings) {
         s.set_boolean('pipeline-auto-mode', true);
     }
 
+    applyBlurMyShellTier(tier);
     Gio.Settings.sync();
-    const modeNote = useStaticBlur ? 'static blur (iGPU/battery-friendly)' : 'dynamic Liquid Glass blur';
+    const modeNote = tier === 'quality'
+        ? 'real-time dynamic Liquid Glass blur'
+        : (tier === 'balanced' ? 'static blur (iGPU/battery-friendly)' : 'eco opaque (blur off)');
     return {
         ok: true,
         message: `Synced Liquid Glass pipelines (${modeNote}) to Blur my Shell.`,
@@ -311,12 +364,12 @@ export function syncHideTopBar() {
  * Syncs all installed, syncable companion extensions in one shot.
  * Returns { ok: boolean, message: string }.
  */
-export function syncAllCompanions(rmsSettings) {
+export function syncAllCompanions(rmsSettings, resolvedTier = null) {
     const synced = [];
     const failed = [];
 
     if (isBlurMyShellInstalled()) {
-        const res = syncBlurMyShell(rmsSettings);
+        const res = syncBlurMyShell(rmsSettings, resolvedTier);
         if (res.ok)
             synced.push('Blur my Shell');
         else

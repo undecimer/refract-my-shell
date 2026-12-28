@@ -112,6 +112,57 @@ export function buildCss(cfg) {
     background-gradient-end: rgba(230, 97, 0, 0.42) !important;
     box-shadow: inset 0 1px 1px rgba(255, 220, 180, 0.22) !important;
 }`);
+
+        if (cfg.styleDockFallback !== false && cfg.panelFallbackBackground !== false) {
+            const dockRadius = Math.max(cfg.panelCornerRadius + 2, 18);
+            const hoverRadius = Math.max(8, cfg.panelCornerRadius - 4);
+            sections.push(`/* === Standalone Smoked-Glass Dock (Matches Floating Top Bar) === */
+#dashtodockContainer #dash .dash-background,
+#dashtodockContainer.dashtodock #dash .dash-background,
+#dash .dash-background {
+    background-color: rgba(24, 24, 28, ${fmt(panelBgAlpha)}) !important;
+    border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
+    border-radius: ${dockRadius}px !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.06, 0, 0.45))}) !important;
+}
+
+#dashtodockContainer.extended #dash .dash-background,
+#dashtodockContainer.straight-corner #dash .dash-background {
+    border-radius: 0px !important;
+}
+
+/* Yield cleanly when Blur my Shell dock blur classes are active */
+#dashtodockContainer #dash.dark-dash .dash-background,
+#dashtodockContainer #dash.light-dash .dash-background,
+#dashtodockContainer #dash .dash-background.dark-dash,
+#dashtodockContainer #dash .dash-background.light-dash,
+#dashtodockContainer #dash .dash-background.borderless-dash,
+#dash.dark-dash .dash-background,
+#dash.light-dash .dash-background,
+#dash .dash-background.dark-dash,
+#dash .dash-background.light-dash,
+#dash .dash-background.borderless-dash {
+    background-color: transparent !important;
+    box-shadow: none !important;
+}
+
+#dashtodockContainer #dash .dash-separator,
+#dash .dash-separator {
+    background-color: rgba(255, 255, 255, ${fmt(clamp(panelBorder + 0.04, 0.06, 0.25))}) !important;
+}
+
+#dashtodockContainer .dash-item-container .app-well-app:hover .overview-icon,
+#dashtodockContainer .dash-item-container .show-apps:hover .overview-icon,
+#dash .dash-item-container .app-well-app:hover .overview-icon,
+#dash .dash-item-container .show-apps:hover .overview-icon {
+    background-color: transparent !important;
+    background-gradient-direction: vertical !important;
+    background-gradient-start: rgba(255, 255, 255, ${fmt(panelHi * 0.70)}) !important;
+    background-gradient-end: rgba(255, 255, 255, ${fmt(panelHi * 0.22)}) !important;
+    border-radius: ${hoverRadius}px;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, ${fmt(panelHi * 0.62)}) !important;
+}`);
+        }
     }
 
     if (cfg.glassControls) {
@@ -524,6 +575,7 @@ export function readConfigFromSettings(settings) {
         panelHighlightOpacity: settings.get_double('panel-highlight-opacity'),
         panelFallbackBackground: settings.get_boolean('panel-fallback-background'),
         panelBackgroundOpacity: settings.get_double('panel-background-opacity'),
+        styleDockFallback: settings.get_boolean('style-dock-fallback'),
         disablePanelCorners: settings.get_boolean('disable-panel-corners'),
 
         glassControls: settings.get_boolean('glass-controls'),

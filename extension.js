@@ -1,9 +1,14 @@
 import St from 'gi://St';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { FloatingPanel } from './src/floatingPanel.js';
 import { StyleGenerator } from './src/styleGenerator.js';
 import { ElementRefraction } from './src/elementRefraction.js';
+import { PowerProfileWatcher, resolveEffectiveTier } from './src/powerProfile.js';
+import { applyBlurMyShellTier } from './src/companionSync.js';
+
+const BMS_UUID = 'blur-my-shell@aunetx';
 
 export default class RefractMyShellExtension extends Extension {
     enable() {
@@ -11,6 +16,9 @@ export default class RefractMyShellExtension extends Extension {
         this._floatingPanel = new FloatingPanel(this._settings);
         this._styleGenerator = new StyleGenerator(this._settings);
         this._refraction = new ElementRefraction(this._settings);
+        this._powerWatcher = new PowerProfileWatcher(() => {
+            this._applyAll();
+        });
 
         this._settingsId = this._settings.connect('changed', () => {
             this._applyAll();
@@ -20,11 +28,27 @@ export default class RefractMyShellExtension extends Extension {
     }
 
     _applyAll() {
-        this._floatingPanel.apply();
-        this._styleGenerator.apply(St).catch(e => {
+        if (!this._settings)
+            return;
+
+        const configured = this._settings.get_string('performance-profile') || 'auto';
+        const tier = resolveEffectiveTier(configured, this._powerWatcher?.activeProfile ?? 'balanced');
+
+        this._floatingPanel?.apply();
+        this._styleGenerator?.apply(St).catch(e => {
             console.warn(`[Refract my Shell] Failed to apply stylesheet: ${e.message}`);
         });
-        this._refraction.refresh();
+        this._refraction?.refresh(tier);
+
+        if (this._settings.get_boolean('auto-sync-bms-mode')) {
+            try {
+                const bms = Main.extensionManager?.lookup?.(BMS_UUID);
+                if (bms && bms.state === 1 /* ENABLED */)
+                    applyBlurMyShellTier(tier);
+            } catch (e) {
+                console.warn(`[Refract my Shell] Failed to sync Blur my Shell tier: ${e.message}`);
+            }
+        }
     }
 
     disable() {
@@ -32,6 +56,9 @@ export default class RefractMyShellExtension extends Extension {
             this._settings.disconnect(this._settingsId);
             this._settingsId = 0;
         }
+        this._powerWatcher?.destroy();
+        this._powerWatcher = null;
+
         this._refraction?.destroy();
         this._refraction = null;
 

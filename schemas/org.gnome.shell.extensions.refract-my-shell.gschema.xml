@@ -49,6 +49,11 @@
       <range min="0.0" max="1.0"/>
       <summary>Fallback top bar background opacity</summary>
     </key>
+    <key name="style-dock-fallback" type="b">
+      <default>true</default>
+      <summary>Match standalone dock style to floating top bar</summary>
+      <description>Applies the same dark smoked-glass fill, hairline border, shadow, and hover highlights to Dash to Dock / GNOME Dash when Blur my Shell dock blur is not active.</description>
+    </key>
     <key name="disable-panel-corners" type="b">
       <default>true</default>
       <summary>Disable Panel Corners extension while floating</summary>
@@ -97,18 +102,19 @@
     <!-- Performance & Power Profiles -->
     <key name="performance-profile" type="s">
       <choices>
+        <choice value="auto"/>
         <choice value="quality"/>
         <choice value="balanced"/>
         <choice value="eco"/>
       </choices>
-      <default>'quality'</default>
-      <summary>Rendering performance profile</summary>
-      <description>quality: full GLSL refraction and dynamic blur sync; balanced: laptop/iGPU mode (notification refraction only, static blur sync); eco: zero-shader pure St CSS mode.</description>
+      <default>'auto'</default>
+      <summary>Rendering performance mode</summary>
+      <description>auto: follows GNOME Power Mode (Performance -> Real-Time Glass, Balanced -> Static Blur, Power Saver -> Opaque Eco); quality/balanced/eco force that tier manually.</description>
     </key>
-    <key name="auto-eco-power-saver" type="b">
+    <key name="auto-sync-bms-mode" type="b">
       <default>true</default>
-      <summary>Auto-switch to Eco mode in Power Saver</summary>
-      <description>Automatically disables GLSL refraction shaders while GNOME Power Saver mode is active.</description>
+      <summary>Live-sync Blur my Shell with performance mode</summary>
+      <description>Automatically switches Blur my Shell between real-time dynamic blur (Performance/Quality), static wallpaper-cached blur (Balanced), and off/opaque (Power Saver/Eco).</description>
     </key>
 
     <!-- Per-Element GLSL Refraction -->

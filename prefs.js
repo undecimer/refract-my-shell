@@ -12,6 +12,34 @@ import {
     syncBlurMyShell,
     syncHideTopBar,
 } from './src/companionSync.js';
+import { resolveEffectiveTier } from './src/powerProfile.js';
+
+function getActivePowerProfile() {
+    for (const [bus, path, iface] of [
+        ['org.freedesktop.UPower.PowerProfiles', '/org/freedesktop/UPower/PowerProfiles', 'org.freedesktop.UPower.PowerProfiles'],
+        ['net.hadess.PowerProfiles', '/net/hadess/PowerProfiles', 'net.hadess.PowerProfiles'],
+    ]) {
+        try {
+            const res = Gio.DBus.system.call_sync(
+                bus,
+                path,
+                'org.freedesktop.DBus.Properties',
+                'Get',
+                new GLib.Variant('(ss)', [iface, 'ActiveProfile']),
+                new GLib.VariantType('(v)'),
+                Gio.DBusCallFlags.NONE,
+                1000,
+                null
+            );
+            const val = res.get_child_value(0).unpack().unpack();
+            if (typeof val === 'string' && val.length > 0)
+                return val;
+        } catch (_e) {
+            // Try fallback bus name
+        }
+    }
+    return 'balanced';
+}
 
 function addSwitchRow(group, settings, key, title, subtitle = null) {
     const row = new Adw.SwitchRow({ title });
@@ -91,6 +119,13 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         addSwitchRow(
             barStyleGroup,
             settings,
+            'style-dock-fallback',
+            'Match dock to standalone bar',
+            'Styles Dash to Dock / GNOME Dash with the same dark smoked glass and hairline border when Blur my Shell is off.'
+        );
+        addSwitchRow(
+            barStyleGroup,
+            settings,
             'disable-panel-corners',
             'Disable Panel Corners while floating',
             'Avoids corner cutouts hanging off the screen edges.'
@@ -154,17 +189,18 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
 
         const perfGroup = new Adw.PreferencesGroup({
             title: 'Performance & Power',
-            description: 'Tune shader and blur overhead for discrete GPUs, laptop iGPUs, or maximum battery life.',
+            description: 'Auto-follow GNOME Power Mode (Performance / Balanced / Power Saver) or lock a specific tier.',
         });
-        const profileValues = ['quality', 'balanced', 'eco'];
+        const profileValues = ['auto', 'quality', 'balanced', 'eco'];
         const profileModel = Gtk.StringList.new([
-            'Quality (Discrete GPU)',
-            'Balanced (Laptop / iGPU)',
-            'Eco (Zero-Shader CSS Only)',
+            'Auto (Follow GNOME Power Mode)',
+            'Quality (Real-Time Glass)',
+            'Balanced (Static Blur / iGPU)',
+            'Eco (Opaque / Zero-Shader)',
         ]);
         const profileRow = new Adw.ComboRow({
-            title: 'Performance profile',
-            subtitle: 'Balanced limits shaders to transient notifications & syncs static blur. Eco disables all shaders.',
+            title: 'Performance mode',
+            subtitle: 'Auto: Performance = Real-Time Glass, Balanced = Static Blur, Power Saver = Opaque Eco. Or force any mode manually.',
             model: profileModel,
         });
         const curProfile = settings.get_string('performance-profile');
@@ -178,9 +214,9 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         addSwitchRow(
             perfGroup,
             settings,
-            'auto-eco-power-saver',
-            'Auto-switch to Eco in Power Saver',
-            'Suspends all GLSL refraction effects while GNOME Power Saver mode is active.'
+            'auto-sync-bms-mode',
+            'Live-sync Blur my Shell with mode',
+            'Automatically switches Blur my Shell between real-time blur, static blur, and off/opaque.'
         );
         refrPage.add(perfGroup);
 
@@ -261,7 +297,8 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             css_classes: ['suggested-action'],
         });
         syncAllBtn.connect('clicked', () => {
-            const result = syncAllCompanions(settings);
+            const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
+            const result = syncAllCompanions(settings, tier);
             window.add_toast(new Adw.Toast({ title: result.message }));
         });
         syncAllRow.add_suffix(syncAllBtn);
@@ -271,7 +308,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         const bmsRow = new Adw.ActionRow({
             title: 'Sync Blur my Shell Pipelines',
             subtitle: bmsInstalled
-                ? 'Installs Liquid Glass (Dark) & (Dark Panel) pipelines, dynamic blur, and disables popup submenu double-rim.'
+                ? 'Installs Liquid Glass (Dark) & (Dark Panel) pipelines, matches blur mode, and disables popup submenu double-rim.'
                 : 'Blur my Shell (blur-my-shell@aunetx) was not detected.',
         });
         const bmsBtn = new Gtk.Button({
@@ -280,7 +317,8 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             sensitive: bmsInstalled,
         });
         bmsBtn.connect('clicked', () => {
-            const result = syncBlurMyShell(settings);
+            const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
+            const result = syncBlurMyShell(settings, tier);
             window.add_toast(new Adw.Toast({ title: result.message }));
         });
         bmsRow.add_suffix(bmsBtn);

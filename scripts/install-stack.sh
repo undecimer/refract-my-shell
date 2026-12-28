@@ -17,8 +17,8 @@ while [[ $# -gt 0 ]]; do
         --no-optional) NO_OPTIONAL=1; shift ;;
         --profile)
             PROFILE="${2:-}"
-            if [[ "$PROFILE" != "quality" && "$PROFILE" != "balanced" && "$PROFILE" != "eco" ]]; then
-                echo "Error: --profile must be one of: quality, balanced, eco" >&2
+            if [[ "$PROFILE" != "auto" && "$PROFILE" != "quality" && "$PROFILE" != "balanced" && "$PROFILE" != "eco" ]]; then
+                echo "Error: --profile must be one of: auto, quality, balanced, eco" >&2
                 exit 1
             fi
             shift 2
@@ -34,7 +34,7 @@ Installs Refract my Shell and its recommended GNOME Shell companion stack:
 Options:
   -y, --yes                       Skip confirmation prompt
   --no-optional                   Skip optional extensions (Astra Monitor)
-  --profile <quality|balanced|eco> Set performance profile before syncing Blur my Shell
+  --profile <auto|quality|balanced|eco> Set performance mode before syncing Blur my Shell
   -h, --help                      Show this help message
 EOF
             exit 0

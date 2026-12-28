@@ -1,4 +1,3 @@
-import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { GlassRefractionEffect } from './glassEffect.js';
 
@@ -35,28 +34,11 @@ export class ElementRefraction {
         this._effects = new Map(); // actor -> effect
         this._watchedActors = new Set();
         this._skippedSubmenus = new Set();
-        this._powerMonitor = null;
-        this._powerId = 0;
-        try {
-            this._powerMonitor = Gio.PowerProfileMonitor.dup_default();
-            this._powerId = this._powerMonitor.connect('notify::power-profile', () => {
-                this.refresh();
-            });
-        } catch (_e) {
-            this._powerMonitor = null;
-        }
-    }
-
-    _getEffectiveProfile() {
-        const configured = this._settings.get_string('performance-profile') || 'quality';
-        const autoEco = this._settings.get_boolean('auto-eco-power-saver');
-        if (autoEco && this._powerMonitor?.power_saver_enabled)
-            return 'eco';
-        return configured;
+        this._effectiveTier = 'quality';
     }
 
     _getRefractionFlags() {
-        const profile = this._getEffectiveProfile();
+        const profile = this._effectiveTier || 'quality';
         const enabled = this._settings.get_boolean('refraction-enabled') && profile !== 'eco';
         return {
             profile,
@@ -132,7 +114,9 @@ export class ElementRefraction {
         this.refresh();
     }
 
-    refresh() {
+    refresh(effectiveTier = this._effectiveTier) {
+        if (effectiveTier)
+            this._effectiveTier = effectiveTier;
         const { refrEnabled, refrNotifs, refrPanel, refrToggles } = this._getRefractionFlags();
         const skipSubmenus = this._settings.get_boolean('subpanel-recessed');
 
@@ -253,16 +237,6 @@ export class ElementRefraction {
     }
 
     destroy() {
-        if (this._powerMonitor && this._powerId) {
-            try {
-                this._powerMonitor.disconnect(this._powerId);
-            } catch (_e) {
-                // Already disconnected
-            }
-        }
-        this._powerId = 0;
-        this._powerMonitor = null;
-
         for (const { actor, id } of this._connections) {
             try {
                 actor.disconnect(id);
