@@ -655,10 +655,17 @@ export function buildCss(cfg) {
 
     if (cfg.styleDhruva !== false && cfg.glassControls) {
         sections.push(`/* === Dhruva Dock Liquid-Neumorphic Glass Menus & Music Pill === */
-.context-menu-panel {
-    border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
-    border-radius: 18px !important;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.08, 0, 0.45))}) !important;
+/* Remove permanent running-app background squares when hover-zoom is disabled */
+#Dhruva .dock-hover-bg {
+    background-color: transparent !important;
+}
+
+#Dhruva StButton:hover .dock-hover-bg {
+    background-color: transparent !important;
+    background-gradient-direction: vertical !important;
+    background-gradient-start: rgba(255, 255, 255, ${fmt(panelHi * 0.70)}) !important;
+    background-gradient-end: rgba(255, 255, 255, ${fmt(panelHi * 0.22)}) !important;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, ${fmt(panelHi * 0.62)}) !important;
 }
 
 .context-menu-action-btn:hover,

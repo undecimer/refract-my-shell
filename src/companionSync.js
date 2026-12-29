@@ -229,12 +229,12 @@ export function syncDhruva(rmsSettings, resolvedTier = null, scaleFactor = 1) {
     const blurOn = tier !== 'eco';
     const safeScale = Math.max(1, Number(scaleFactor) || 1);
 
-    dhruva.set_double('blur-intensity', 22.0);
-    dhruva.set_double('blur-vibrancy', 1.15);
-    dhruva.set_double('blur-brightness', 0.0);
-    dhruva.set_string('blur-tint-color', '#0f0f14');
-    dhruva.set_double('blur-tint-opacity', 0.42);
-    dhruva.set_double('blur-border-glow', 0.24);
+    dhruva.set_double('blur-intensity', 9.0);
+    dhruva.set_double('blur-vibrancy', 1.35);
+    dhruva.set_double('blur-brightness', 0.10);
+    dhruva.set_string('blur-tint-color', '#14161e');
+    dhruva.set_double('blur-tint-opacity', 0.22);
+    dhruva.set_double('blur-border-glow', 0.28);
     dhruva.set_double('blur-highlight-angle', 308.0);
     dhruva.set_string('blur-static-preset', 'abstract-dark');
     dhruva.set_string('blur-static-source', 'preset');
