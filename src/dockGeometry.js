@@ -4,12 +4,8 @@ export function computeProportionalDockRadius(iconSize) {
     return Math.max(12, Math.min(28, Math.round(iconSize * 0.36) + 2));
 }
 
-export function computeDhruvaBorderRadius(iconSize, scaleFactor = 1, blurEnabled = true) {
-    const logicalR = Math.min(computeProportionalDockRadius(iconSize), Math.floor(iconSize * 0.45));
-    const safeScale = Math.max(1, Number(scaleFactor) || 1);
-    if (blurEnabled && safeScale > 1)
-        return Math.max(6, Math.round(logicalR / safeScale));
-    return logicalR;
+export function computeDhruvaBorderRadius(iconSize, _scaleFactor = 1, _blurEnabled = true) {
+    return Math.min(computeProportionalDockRadius(iconSize), Math.floor(iconSize * 0.45));
 }
 
 export function quantizeIconSize(startSize, deltaPx, min, max, step = 2) {

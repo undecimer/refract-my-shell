@@ -2,7 +2,6 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
-import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
@@ -411,12 +410,7 @@ export class DockResizer {
                     dockSettings.set_int(backend.radiusKey, explicitRadius);
                 } else if (this._settings.get_boolean('dock-proportional-radius')) {
                     if (backend.id === 'dhruva') {
-                        const scaleFactor = St.ThemeContext.get_for_stage(global.stage)?.scale_factor || 1;
-                        const blurEnabled = dockSettings.get_boolean('blur-enabled');
-                        dockSettings.set_int(
-                            backend.radiusKey,
-                            computeDhruvaBorderRadius(size, scaleFactor, blurEnabled)
-                        );
+                        dockSettings.set_int(backend.radiusKey, computeDhruvaBorderRadius(size));
                     } else {
                         dockSettings.set_int(backend.radiusKey, computeProportionalDockRadius(size));
                     }
@@ -485,6 +479,42 @@ export class DockResizer {
         this._clearHover(true);
     }
 
+    _syncDhruvaHairline(container) {
+        if (this._syncingHairline || !container)
+            return;
+        const bg = container.bgActor;
+        if (!bg || !this._settings.get_boolean('style-dhruva'))
+            return;
+        if (!hasClass(bg, 'dhruva-blur-active'))
+            return;
+
+        const style = typeof bg.get_style === 'function' ? (bg.get_style() || '') : (bg.style || '');
+        const borderOpacity = Math.max(0, Math.min(0.25, this._settings.get_double('panel-border-opacity'))).toFixed(3);
+        const desiredBorder = `border: 1px solid rgba(255, 255, 255, ${borderOpacity}) !important;`;
+
+        let nextStyle = style;
+        if (style.includes('border: none !important;'))
+            nextStyle = style.replace('border: none !important;', desiredBorder);
+        else if (style.includes('border: none;'))
+            nextStyle = style.replace('border: none;', desiredBorder);
+        else if (/border:\s*1px solid rgba\(255,\s*255,\s*255,\s*[\d.]+\)\s*!important;/.test(style))
+            nextStyle = style.replace(/border:\s*1px solid rgba\(255,\s*255,\s*255,\s*[\d.]+\)\s*!important;/, desiredBorder);
+        else
+            return;
+
+        if (nextStyle === style)
+            return;
+
+        this._syncingHairline = true;
+        try {
+            bg.set_style(nextStyle);
+        } catch (_e) {
+            // Actor may be mid-destroy
+        } finally {
+            this._syncingHairline = false;
+        }
+    }
+
     _attachBox(boxActor, container, backend) {
         if (this._attachedBoxes.has(boxActor))
             return;
@@ -494,6 +524,17 @@ export class DockResizer {
             return;
 
         const signalIds = [];
+        let bgActor = null;
+        let bgStyleSignalId = 0;
+
+        if (backend.id === 'dhruva' && container?.bgActor) {
+            bgActor = container.bgActor;
+            bgStyleSignalId = bgActor.connect('notify::style', () => {
+                this._syncDhruvaHairline(container);
+            });
+            this._syncDhruvaHairline(container);
+        }
+
         signalIds.push(boxActor.connect('motion-event', (_actor, event) => {
             if (this._drag)
                 return Clutter.EVENT_PROPAGATE;
@@ -540,7 +581,7 @@ export class DockResizer {
             this._attachedBoxes.delete(boxActor);
         }));
 
-        this._attachedBoxes.set(boxActor, { container, backend, dockSettings, signalIds });
+        this._attachedBoxes.set(boxActor, { container, backend, dockSettings, signalIds, bgActor, bgStyleSignalId });
     }
 
     _detachBox(boxActor) {
@@ -551,6 +592,14 @@ export class DockResizer {
             this._endDrag(false);
         if (this._hoveredBox === boxActor)
             this._clearHover(true);
+
+        if (entry.bgActor && entry.bgStyleSignalId) {
+            try {
+                entry.bgActor.disconnect(entry.bgStyleSignalId);
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
 
         for (const id of entry.signalIds) {
             try {
@@ -592,9 +641,11 @@ export class DockResizer {
             }
         }
 
-        for (const boxActor of [...this._attachedBoxes.keys()]) {
+        for (const [boxActor, entry] of [...this._attachedBoxes.entries()]) {
             if (!seen.has(boxActor))
                 this._detachBox(boxActor);
+            else if (entry.backend.id === 'dhruva')
+                this._syncDhruvaHairline(entry.container);
         }
     }
 
