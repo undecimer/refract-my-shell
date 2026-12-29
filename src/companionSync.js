@@ -147,6 +147,16 @@ export function isDhruvaInstalled() {
     return Boolean(source?.lookup(DHRUVA_SCHEMA_ID, true));
 }
 
+function isDhruvaEnabled() {
+    try {
+        const shellSettings = new Gio.Settings({ schema_id: 'org.gnome.shell' });
+        const enabled = shellSettings.get_strv('enabled-extensions');
+        return enabled.includes(DHRUVA_UUID) && !enabled.includes('dash-to-dock@micxgx.gmail.com');
+    } catch (_e) {
+        return false;
+    }
+}
+
 function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
 }
@@ -251,6 +261,8 @@ export function syncDhruva(rmsSettings, resolvedTier = null, _scaleFactor = 1) {
     dhruva.set_int('border-radius', targetRadius);
 
     applyDhruvaTier(tier);
+    if (isBlurMyShellInstalled())
+        applyBlurMyShellTier(tier);
     Gio.Settings.sync();
 
     const modeNote = tier === 'quality'
@@ -289,6 +301,7 @@ export function applyBlurMyShellTier(tier) {
 
     const blurOn = tier !== 'eco';
     const staticBlur = tier !== 'quality';
+    const suppressDash = isDhruvaEnabled();
     let changed = false;
 
     for (const comp of ['panel', 'dash-to-dock', 'popup']) {
@@ -296,7 +309,8 @@ export function applyBlurMyShellTier(tier) {
         if (!schema)
             continue;
         const s = Gio.Settings.new_full(schema, null, null);
-        if (setBoolIfChanged(s, 'blur', blurOn))
+        const compBlur = comp === 'dash-to-dock' ? (blurOn && !suppressDash) : blurOn;
+        if (setBoolIfChanged(s, 'blur', compBlur))
             changed = true;
         if (setBoolIfChanged(s, 'static-blur', staticBlur))
             changed = true;
