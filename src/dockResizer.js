@@ -11,6 +11,7 @@ import {
 } from './dockGeometry.js';
 
 const GRAB_PADDING_PX = 8;
+const POLL_INTERVAL_MS = 30;
 const UPDATE_THROTTLE_MS = 85;
 const SETTLE_SYNC_DELAY_MS = 120;
 
@@ -115,11 +116,12 @@ export class DockResizer {
     constructor(settings) {
         this._settings = settings;
         this._uiGroupSignals = [];
-        this._attachedBoxes = new Map(); // boxActor -> { backend, dockSettings, signalIds }
+        this._attachedBoxes = new Map(); // boxActor -> { container, backend, dockSettings, signalIds, bgActor, bgStyleSignalId, origCursorType }
         this._hoveredSep = null;
         this._hoveredBox = null;
         this._drag = null;
         this._settleTimerId = 0;
+        this._syncingHairline = false;
 
         this._connectUiGroup();
         this.refresh();
@@ -137,14 +139,14 @@ export class DockResizer {
         );
     }
 
-    _setCursor(actor, isVerticalDock, active) {
-        if (!actor)
+    _setCursor(actor, isVerticalDock, active, origCursorType = Clutter.CursorType.DEFAULT) {
+        if (!actor || actor === global.stage)
             return;
 
         try {
             if (typeof actor.set_cursor_type === 'function') {
                 if (!active) {
-                    actor.set_cursor_type(Clutter.CursorType.DEFAULT);
+                    actor.set_cursor_type(origCursorType ?? Clutter.CursorType.DEFAULT);
                 } else {
                     actor.set_cursor_type(
                         isVerticalDock ? Clutter.CursorType.EW_RESIZE : Clutter.CursorType.NS_RESIZE
@@ -200,8 +202,10 @@ export class DockResizer {
             }
             this._hoveredSep = null;
         }
-        if (this._hoveredBox && restoreCursor && !this._drag)
-            this._setCursor(this._hoveredBox, false, false);
+        if (this._hoveredBox && restoreCursor && !this._drag) {
+            const entry = this._attachedBoxes.get(this._hoveredBox);
+            this._setCursor(this._hoveredBox, false, false, entry?.origCursorType);
+        }
         this._hoveredBox = null;
     }
 
@@ -278,12 +282,12 @@ export class DockResizer {
         }
     }
 
-    _startDrag(boxActor, container, backend, dockSettings, sep, event) {
+    _startDrag(boxActor, container, backend, dockSettings, sep, origCursorType) {
         if (this._drag)
             this._endDrag(false);
         this._clearSettleTimer();
 
-        const [startX, startY] = event.get_coords();
+        const [startX, startY] = global.get_pointer();
         const position = getDockPosition(dockSettings, backend);
         const isVerticalDock = position === 'LEFT' || position === 'RIGHT';
 
@@ -306,19 +310,24 @@ export class DockResizer {
             // Ignore destroyed actor
         }
 
-        this._setCursor(boxActor, isVerticalDock, true);
-        this._setCursor(global.stage, isVerticalDock, true);
+        this._setCursor(boxActor, isVerticalDock, true, origCursorType);
 
-        let grab = null;
-        try {
-            if (typeof global.stage.grab === 'function')
-                grab = global.stage.grab(boxActor);
-        } catch (_e) {
-            grab = null;
-        }
-
+        // Lightweight non-grabbing listener: only intercepts Escape; lets all other events flow normally.
         const stageSignalId = global.stage.connect('captured-event', (_stage, ev) => {
-            return this._onDragEvent(ev);
+            const type = ev.type();
+            if (type === Clutter.EventType.KEY_PRESS && ev.get_key_symbol() === Clutter.KEY_Escape) {
+                this._endDrag(true);
+                return Clutter.EVENT_STOP;
+            }
+            if (type === Clutter.EventType.BUTTON_RELEASE || type === Clutter.EventType.TOUCH_END) {
+                this._endDrag(false);
+                return Clutter.EVENT_PROPAGATE;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+
+        const pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POLL_INTERVAL_MS, () => {
+            return this._onDragTick();
         });
 
         this._drag = {
@@ -327,7 +336,7 @@ export class DockResizer {
             backend,
             dockSettings,
             sep,
-            grab,
+            origCursorType,
             position,
             isVerticalDock,
             startX,
@@ -338,68 +347,51 @@ export class DockResizer {
             lastAppliedSize: startSize,
             lastUpdateUs: 0,
             stageSignalId,
+            pollId,
         };
 
         return Clutter.EVENT_STOP;
     }
 
-    _onDragEvent(event) {
+    _onDragTick() {
         const drag = this._drag;
         if (!drag)
-            return Clutter.EVENT_PROPAGATE;
+            return GLib.SOURCE_REMOVE;
 
-        const type = event.type();
-        if (type === Clutter.EventType.KEY_PRESS) {
-            if (event.get_key_symbol() === Clutter.KEY_Escape) {
-                this._endDrag(true);
-                return Clutter.EVENT_STOP;
-            }
-            return Clutter.EVENT_PROPAGATE;
-        }
-
-        if (type === Clutter.EventType.BUTTON_RELEASE || type === Clutter.EventType.TOUCH_END) {
+        const [px, py, mods] = global.get_pointer();
+        if ((mods & Clutter.ModifierType.BUTTON1_MASK) === 0) {
             this._endDrag(false);
-            return Clutter.EVENT_STOP;
+            return GLib.SOURCE_REMOVE;
         }
 
-        if (type === Clutter.EventType.MOTION) {
-            // Belt-and-suspenders guard for Wayland if button release was consumed elsewhere
-            if ((event.get_state() & Clutter.ModifierType.BUTTON1_MASK) === 0) {
-                this._endDrag(false);
-                return Clutter.EVENT_PROPAGATE;
-            }
+        let delta = 0;
+        if (drag.position === 'BOTTOM')
+            delta = drag.startY - py;
+        else if (drag.position === 'TOP')
+            delta = py - drag.startY;
+        else if (drag.position === 'LEFT')
+            delta = px - drag.startX;
+        else if (drag.position === 'RIGHT')
+            delta = drag.startX - px;
 
-            const [x, y] = event.get_coords();
-            let delta = 0;
-            if (drag.position === 'BOTTOM')
-                delta = drag.startY - y;
-            else if (drag.position === 'TOP')
-                delta = y - drag.startY;
-            else if (drag.position === 'LEFT')
-                delta = x - drag.startX;
-            else if (drag.position === 'RIGHT')
-                delta = drag.startX - x;
+        const nextSize = quantizeIconSize(
+            drag.startSize,
+            delta,
+            drag.backend.minSize,
+            drag.backend.maxSize,
+            drag.backend.step
+        );
+        drag.pendingSize = nextSize;
 
-            const nextSize = quantizeIconSize(
-                drag.startSize,
-                delta,
-                drag.backend.minSize,
-                drag.backend.maxSize,
-                drag.backend.step
-            );
-            drag.pendingSize = nextSize;
-
-            const nowUs = GLib.get_monotonic_time();
-            if (nextSize !== drag.lastAppliedSize &&
-                (nowUs - drag.lastUpdateUs) >= UPDATE_THROTTLE_MS * 1000) {
-                this._applyDockSize(drag.dockSettings, drag.backend, nextSize, null);
-                drag.lastAppliedSize = nextSize;
-                drag.lastUpdateUs = nowUs;
-            }
-            return Clutter.EVENT_STOP;
+        const nowUs = GLib.get_monotonic_time();
+        if (nextSize !== drag.lastAppliedSize &&
+            (nowUs - drag.lastUpdateUs) >= UPDATE_THROTTLE_MS * 1000) {
+            this._applyDockSize(drag.dockSettings, drag.backend, nextSize, null);
+            drag.lastAppliedSize = nextSize;
+            drag.lastUpdateUs = nowUs;
         }
 
-        return Clutter.EVENT_PROPAGATE;
+        return GLib.SOURCE_CONTINUE;
     }
 
     _applyDockSize(dockSettings, backend, size, explicitRadius) {
@@ -409,11 +401,10 @@ export class DockResizer {
                 if (explicitRadius !== null && explicitRadius !== undefined) {
                     dockSettings.set_int(backend.radiusKey, explicitRadius);
                 } else if (this._settings.get_boolean('dock-proportional-radius')) {
-                    if (backend.id === 'dhruva') {
+                    if (backend.id === 'dhruva')
                         dockSettings.set_int(backend.radiusKey, computeDhruvaBorderRadius(size));
-                    } else {
+                    else
                         dockSettings.set_int(backend.radiusKey, computeProportionalDockRadius(size));
-                    }
                 }
             }
         } catch (_e) {
@@ -427,16 +418,15 @@ export class DockResizer {
             return;
         this._drag = null;
 
+        if (drag.pollId) {
+            GLib.Source.remove(drag.pollId);
+            drag.pollId = 0;
+        }
+
         try {
             global.stage.disconnect(drag.stageSignalId);
         } catch (_e) {
             // Already disconnected
-        }
-
-        try {
-            drag.grab?.dismiss?.();
-        } catch (_e) {
-            // Grab already dismissed
         }
 
         if (restore) {
@@ -474,8 +464,7 @@ export class DockResizer {
             // Actor may be destroyed
         }
 
-        this._setCursor(drag.boxActor, drag.isVerticalDock, false);
-        this._setCursor(global.stage, drag.isVerticalDock, false);
+        this._setCursor(drag.boxActor, drag.isVerticalDock, false, drag.origCursorType);
         this._clearHover(true);
     }
 
@@ -522,6 +511,10 @@ export class DockResizer {
         const dockSettings = getExtensionSchema(backend.uuid, backend.schemaId);
         if (!dockSettings)
             return;
+
+        const origCursorType = typeof boxActor.get_cursor_type === 'function'
+            ? boxActor.get_cursor_type()
+            : Clutter.CursorType.DEFAULT;
 
         const signalIds = [];
         let bgActor = null;
@@ -570,7 +563,7 @@ export class DockResizer {
             const sep = this._findSeparatorAt(boxActor, backend, stageX, stageY, isVerticalDock);
             if (!sep)
                 return Clutter.EVENT_PROPAGATE;
-            return this._startDrag(boxActor, container, backend, dockSettings, sep, event);
+            return this._startDrag(boxActor, container, backend, dockSettings, sep, origCursorType);
         }));
 
         signalIds.push(boxActor.connect('destroy', () => {
@@ -581,7 +574,15 @@ export class DockResizer {
             this._attachedBoxes.delete(boxActor);
         }));
 
-        this._attachedBoxes.set(boxActor, { container, backend, dockSettings, signalIds, bgActor, bgStyleSignalId });
+        this._attachedBoxes.set(boxActor, {
+            container,
+            backend,
+            dockSettings,
+            signalIds,
+            bgActor,
+            bgStyleSignalId,
+            origCursorType,
+        });
     }
 
     _detachBox(boxActor) {
@@ -608,7 +609,7 @@ export class DockResizer {
                 // Already destroyed
             }
         }
-        this._setCursor(boxActor, false, false);
+        this._setCursor(boxActor, false, false, entry.origCursorType);
         this._attachedBoxes.delete(boxActor);
     }
 

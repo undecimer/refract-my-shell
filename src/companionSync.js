@@ -243,6 +243,7 @@ export function syncDhruva(rmsSettings, resolvedTier = null, _scaleFactor = 1) {
 
     dhruva.set_string('background-color', '#18181c');
     dhruva.set_int('background-opacity', Math.round(clamp(bgOpacity, 0, 1) * 100));
+    dhruva.set_int('tooltip-opacity', 0);
 
     const targetRadius = proportionalRadius
         ? computeDhruvaBorderRadius(iconSize)
