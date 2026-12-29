@@ -147,27 +147,25 @@ export function isDhruvaInstalled() {
     return Boolean(source?.lookup(DHRUVA_SCHEMA_ID, true));
 }
 
-function isDhruvaEnabled() {
-    try {
-        const shellSettings = new Gio.Settings({ schema_id: 'org.gnome.shell' });
-        const enabled = shellSettings.get_strv('enabled-extensions');
-        return enabled.includes(DHRUVA_UUID) && !enabled.includes('dash-to-dock@micxgx.gmail.com');
-    } catch (_e) {
-        return false;
-    }
-}
-
 function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
 }
 
+function setIntIfChanged(settings, key, val) {
+    if (settings.get_int(key) !== val) {
+        settings.set_int(key, val);
+        return true;
+    }
+    return false;
+}
+
 /**
- * Lightweight live switcher for Dhruva's built-in blur settings matching the resolved tier:
- *   quality  -> blur-enabled=true,  blur-mode='dynamic'
- *   balanced -> blur-enabled=true,  blur-mode='static'
- *   eco      -> blur-enabled=false
+ * Lightweight live switcher for Dhruva's blur/background settings matching the resolved tier.
+ * When Blur my Shell is installed, Blur my Shell's native DhruvaContainer pipeline handles
+ * Liquid Glass / static blur cleanly in both Normal View and Overview (avoiding Dhruva's
+ * competing BlurPanel, which disconnects its wallpaper clone in Overview).
  */
-export function applyDhruvaTier(tier) {
+export function applyDhruvaTier(tier, rmsSettings = null) {
     const source = getExtensionSchemaSource(DHRUVA_UUID);
     if (!source) {
         return {
@@ -188,15 +186,48 @@ export function applyDhruvaTier(tier) {
     }
 
     const dhruva = Gio.Settings.new_full(schema, null, null);
-    const blurOn = tier !== 'eco';
-    const targetMode = tier === 'quality' ? 'dynamic' : 'static';
+    const bmsInstalled = isBlurMyShellInstalled();
+    const bgPct = rmsSettings
+        ? Math.round(clamp(rmsSettings.get_double('panel-background-opacity'), 0, 1) * 100)
+        : 92;
+    const strokePct = rmsSettings
+        ? Math.round(clamp(rmsSettings.get_double('panel-border-opacity'), 0, 0.25) * 100)
+        : 14;
     let changed = false;
 
-    if (setBoolIfChanged(dhruva, 'blur-enabled', blurOn))
-        changed = true;
-    if (blurOn && dhruva.get_string('blur-mode') !== targetMode) {
-        dhruva.set_string('blur-mode', targetMode);
-        changed = true;
+    if (bmsInstalled) {
+        if (setBoolIfChanged(dhruva, 'blur-enabled', false))
+            changed = true;
+        if (tier !== 'eco') {
+            if (setIntIfChanged(dhruva, 'background-opacity', 0))
+                changed = true;
+            if (setIntIfChanged(dhruva, 'stroke-width', 0))
+                changed = true;
+        } else {
+            if (setIntIfChanged(dhruva, 'background-opacity', bgPct))
+                changed = true;
+            if (setIntIfChanged(dhruva, 'stroke-width', 1))
+                changed = true;
+            if (setIntIfChanged(dhruva, 'stroke-opacity', strokePct))
+                changed = true;
+        }
+    } else {
+        const blurOn = tier !== 'eco';
+        const targetMode = tier === 'quality' ? 'dynamic' : 'static';
+        if (setBoolIfChanged(dhruva, 'blur-enabled', blurOn))
+            changed = true;
+        if (blurOn && dhruva.get_string('blur-mode') !== targetMode) {
+            dhruva.set_string('blur-mode', targetMode);
+            changed = true;
+        }
+        if (!blurOn) {
+            if (setIntIfChanged(dhruva, 'background-opacity', bgPct))
+                changed = true;
+            if (setIntIfChanged(dhruva, 'stroke-width', 1))
+                changed = true;
+            if (setIntIfChanged(dhruva, 'stroke-opacity', strokePct))
+                changed = true;
+        }
     }
 
     if (changed)
@@ -206,13 +237,13 @@ export function applyDhruvaTier(tier) {
         ok: true,
         changed,
         tier,
-        message: `Applied Dhruva tier '${tier}' (blur=${blurOn}, mode=${targetMode}).`,
+        message: `Applied Dhruva tier '${tier}' (bms=${bmsInstalled}).`,
     };
 }
 
 /**
- * Calibrates Dhruva's dynamic Liquid Glass shader, hairline border, smoked-glass
- * fallback fill, and proportional corner radius to match Refract my Shell & Blur my Shell.
+ * Calibrates Dhruva's fallback dark smoked-glass shader, hairline border, popup opacity,
+ * and proportional corner radius, and delegates blur to Blur my Shell when installed.
  */
 export function syncDhruva(rmsSettings, resolvedTier = null, _scaleFactor = 1) {
     const source = getExtensionSchemaSource(DHRUVA_UUID);
@@ -232,27 +263,26 @@ export function syncDhruva(rmsSettings, resolvedTier = null, _scaleFactor = 1) {
         || resolveEffectiveTier(rmsSettings.get_string('performance-profile') || 'auto', 'balanced');
 
     const borderOpacity = rmsSettings.get_double('panel-border-opacity');
-    const bgOpacity = rmsSettings.get_double('panel-background-opacity');
     const panelRadius = rmsSettings.get_int('panel-corner-radius');
     const proportionalRadius = rmsSettings.get_boolean('dock-proportional-radius');
     const iconSize = dhruva.get_int('icon-size');
 
-    dhruva.set_double('blur-intensity', 9.0);
-    dhruva.set_double('blur-vibrancy', 1.40);
-    dhruva.set_double('blur-brightness', 0.22);
-    dhruva.set_string('blur-tint-color', '#161820');
-    dhruva.set_double('blur-tint-opacity', 0.15);
+    dhruva.set_double('blur-intensity', 10.0);
+    dhruva.set_double('blur-vibrancy', 1.25);
+    dhruva.set_double('blur-brightness', 0.05);
+    dhruva.set_string('blur-tint-color', '#101116');
+    dhruva.set_double('blur-tint-opacity', 0.34);
     dhruva.set_double('blur-border-glow', 0.0);
     dhruva.set_double('blur-highlight-angle', 308.0);
     dhruva.set_string('blur-static-preset', 'abstract-dark');
     dhruva.set_string('blur-static-source', 'preset');
 
-    dhruva.set_int('stroke-width', 1);
     dhruva.set_string('stroke-color', '#ffffff');
     dhruva.set_int('stroke-opacity', Math.round(clamp(borderOpacity, 0, 0.25) * 100));
 
     dhruva.set_string('background-color', '#18181c');
-    dhruva.set_int('background-opacity', Math.round(clamp(bgOpacity, 0, 1) * 100));
+    dhruva.set_boolean('use-gradient', false);
+    dhruva.set_int('context-menu-opacity', 88);
     dhruva.set_int('tooltip-opacity', 0);
 
     const targetRadius = proportionalRadius
@@ -260,14 +290,14 @@ export function syncDhruva(rmsSettings, resolvedTier = null, _scaleFactor = 1) {
         : Math.max(panelRadius + 2, 18);
     dhruva.set_int('border-radius', targetRadius);
 
-    applyDhruvaTier(tier);
+    applyDhruvaTier(tier, rmsSettings);
     if (isBlurMyShellInstalled())
         applyBlurMyShellTier(tier);
     Gio.Settings.sync();
 
-    const modeNote = tier === 'quality'
-        ? 'dynamic Liquid Glass'
-        : (tier === 'balanced' ? 'static blur (iGPU/battery-friendly)' : 'eco smoked glass (blur off)');
+    const modeNote = isBlurMyShellInstalled()
+        ? (tier === 'quality' ? 'BMS Liquid Glass (Dark)' : (tier === 'balanced' ? 'BMS static blur' : 'eco smoked glass'))
+        : (tier === 'quality' ? 'dynamic Liquid Glass' : (tier === 'balanced' ? 'static blur' : 'eco smoked glass'));
     return {
         ok: true,
         message: `Synced Dhruva dock (${modeNote}, radius ${targetRadius}px).`,
@@ -301,7 +331,6 @@ export function applyBlurMyShellTier(tier) {
 
     const blurOn = tier !== 'eco';
     const staticBlur = tier !== 'quality';
-    const suppressDash = isDhruvaEnabled();
     let changed = false;
 
     for (const comp of ['panel', 'dash-to-dock', 'popup']) {
@@ -309,8 +338,7 @@ export function applyBlurMyShellTier(tier) {
         if (!schema)
             continue;
         const s = Gio.Settings.new_full(schema, null, null);
-        const compBlur = comp === 'dash-to-dock' ? (blurOn && !suppressDash) : blurOn;
-        if (setBoolIfChanged(s, 'blur', compBlur))
+        if (setBoolIfChanged(s, 'blur', blurOn))
             changed = true;
         if (setBoolIfChanged(s, 'static-blur', staticBlur))
             changed = true;

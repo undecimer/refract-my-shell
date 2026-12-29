@@ -122,6 +122,7 @@ export class DockResizer {
         this._drag = null;
         this._settleTimerId = 0;
         this._syncingHairline = false;
+        this._clampingHoverBg = false;
 
         this._connectUiGroup();
         this.refresh();
@@ -474,7 +475,7 @@ export class DockResizer {
         const bg = container.bgActor;
         if (!bg || !this._settings.get_boolean('style-dhruva'))
             return;
-        if (!hasClass(bg, 'dhruva-blur-active'))
+        if (!hasClass(bg, 'dhruva-blur-active') || hasClass(bg, 'dark-dash') || hasClass(bg, 'light-dash'))
             return;
 
         const style = typeof bg.get_style === 'function' ? (bg.get_style() || '') : (bg.style || '');
@@ -504,6 +505,63 @@ export class DockResizer {
         }
     }
 
+    _clampDhruvaHoverBg(btn) {
+        if (this._clampingHoverBg || !this._settings.get_boolean('style-dhruva'))
+            return;
+        const hoverBg = btn?._hoverBg;
+        const wrapper = btn?._iconWrapper;
+        if (!hoverBg || !wrapper)
+            return;
+
+        const w = wrapper.width || 0;
+        const h = wrapper.height || 0;
+        if (w <= 0 || h <= 0)
+            return;
+
+        btn._compactExpanded = w;
+        btn._compactCollapsed = w;
+        btn._tightCross = h;
+
+        if (hoverBg.width === w && hoverBg.height === h)
+            return;
+
+        this._clampingHoverBg = true;
+        try {
+            if (hoverBg.width !== w)
+                hoverBg.width = w;
+            if (hoverBg.height !== h)
+                hoverBg.height = h;
+        } catch (_e) {
+            // Actor may be mid-destroy
+        } finally {
+            this._clampingHoverBg = false;
+        }
+    }
+
+    _stabilizeDhruvaButton(btn, trackedHoverBgs) {
+        const hoverBg = btn?._hoverBg;
+        if (!hoverBg || !trackedHoverBgs)
+            return;
+        if (trackedHoverBgs.has(hoverBg)) {
+            this._clampDhruvaHoverBg(btn);
+            return;
+        }
+
+        const ids = [];
+        ids.push(hoverBg.connect('notify::width', () => this._clampDhruvaHoverBg(btn)));
+        ids.push(hoverBg.connect('notify::height', () => this._clampDhruvaHoverBg(btn)));
+        ids.push(hoverBg.connect('destroy', () => trackedHoverBgs.delete(hoverBg)));
+        trackedHoverBgs.set(hoverBg, ids);
+        this._clampDhruvaHoverBg(btn);
+    }
+
+    _stabilizeDhruvaButtons(boxActor, trackedHoverBgs) {
+        if (!boxActor || !trackedHoverBgs || typeof boxActor.get_children !== 'function')
+            return;
+        for (const child of boxActor.get_children())
+            this._stabilizeDhruvaButton(child, trackedHoverBgs);
+    }
+
     _attachBox(boxActor, container, backend) {
         if (this._attachedBoxes.has(boxActor))
             return;
@@ -519,13 +577,22 @@ export class DockResizer {
         const signalIds = [];
         let bgActor = null;
         let bgStyleSignalId = 0;
+        let trackedHoverBgs = null;
 
-        if (backend.id === 'dhruva' && container?.bgActor) {
-            bgActor = container.bgActor;
-            bgStyleSignalId = bgActor.connect('notify::style', () => {
+        if (backend.id === 'dhruva') {
+            trackedHoverBgs = new Map();
+            signalIds.push(boxActor.connect('child-added', (_actor, child) => {
+                this._stabilizeDhruvaButton(child, trackedHoverBgs);
+            }));
+            this._stabilizeDhruvaButtons(boxActor, trackedHoverBgs);
+
+            if (container?.bgActor) {
+                bgActor = container.bgActor;
+                bgStyleSignalId = bgActor.connect('notify::style', () => {
+                    this._syncDhruvaHairline(container);
+                });
                 this._syncDhruvaHairline(container);
-            });
-            this._syncDhruvaHairline(container);
+            }
         }
 
         signalIds.push(boxActor.connect('motion-event', (_actor, event) => {
@@ -582,6 +649,7 @@ export class DockResizer {
             bgActor,
             bgStyleSignalId,
             origCursorType,
+            trackedHoverBgs,
         });
     }
 
@@ -593,6 +661,19 @@ export class DockResizer {
             this._endDrag(false);
         if (this._hoveredBox === boxActor)
             this._clearHover(true);
+
+        if (entry.trackedHoverBgs) {
+            for (const [hoverBg, ids] of entry.trackedHoverBgs.entries()) {
+                for (const id of ids) {
+                    try {
+                        hoverBg.disconnect(id);
+                    } catch (_e) {
+                        // Already destroyed
+                    }
+                }
+            }
+            entry.trackedHoverBgs.clear();
+        }
 
         if (entry.bgActor && entry.bgStyleSignalId) {
             try {
@@ -645,8 +726,10 @@ export class DockResizer {
         for (const [boxActor, entry] of [...this._attachedBoxes.entries()]) {
             if (!seen.has(boxActor))
                 this._detachBox(boxActor);
-            else if (entry.backend.id === 'dhruva')
+            else if (entry.backend.id === 'dhruva') {
                 this._syncDhruvaHairline(entry.container);
+                this._stabilizeDhruvaButtons(boxActor, entry.trackedHoverBgs);
+            }
         }
     }
 

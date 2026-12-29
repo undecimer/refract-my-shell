@@ -61,7 +61,7 @@ export default class RefractMyShellExtension extends Extension {
             try {
                 const dhruva = Main.extensionManager?.lookup?.(DHRUVA_UUID);
                 if (dhruva && dhruva.state === 1 /* ENABLED */)
-                    applyDhruvaTier(tier);
+                    applyDhruvaTier(tier, this._settings);
             } catch (e) {
                 console.warn(`[Refract my Shell] Failed to sync Dhruva tier: ${e.message}`);
             }
