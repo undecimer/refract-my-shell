@@ -1,12 +1,16 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import { resolveEffectiveTier } from './powerProfile.js';
+import { computeProportionalDockRadius } from './dockGeometry.js';
 
 const BMS_UUID = 'blur-my-shell@aunetx';
 const BMS_SCHEMA_ID = 'org.gnome.shell.extensions.blur-my-shell';
 
 const HTB_UUID = 'hidetopbar@mathieu.bidon.ca';
 const HTB_SCHEMA_ID = 'org.gnome.shell.extensions.hidetopbar';
+
+const DHRUVA_UUID = 'dhruva@narkagni';
+const DHRUVA_SCHEMA_ID = 'org.gnome.shell.extensions.dhruva';
 
 export const COMPANION_EXTENSIONS = [
     {
@@ -22,6 +26,14 @@ export const COMPANION_EXTENSIONS = [
         name: 'Hide Top Bar',
         url: 'https://extensions.gnome.org/extension/545/hide-top-bar/',
         role: 'Auto-hides the floating top bar when a window is maximized',
+        required: false,
+        syncable: true,
+    },
+    {
+        uuid: DHRUVA_UUID,
+        name: 'Dhruva',
+        url: 'https://extensions.gnome.org/extension/9495/dhruva/',
+        role: 'macOS-style dock with folders, hover zoom & Liquid Glass sync',
         required: false,
         syncable: true,
     },
@@ -128,6 +140,125 @@ export function isBlurMyShellInstalled() {
 export function isHideTopBarInstalled() {
     const source = getExtensionSchemaSource(HTB_UUID);
     return Boolean(source?.lookup(HTB_SCHEMA_ID, true));
+}
+
+export function isDhruvaInstalled() {
+    const source = getExtensionSchemaSource(DHRUVA_UUID);
+    return Boolean(source?.lookup(DHRUVA_SCHEMA_ID, true));
+}
+
+function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+}
+
+/**
+ * Lightweight live switcher for Dhruva's built-in blur settings matching the resolved tier:
+ *   quality  -> blur-enabled=true,  blur-mode='dynamic'
+ *   balanced -> blur-enabled=true,  blur-mode='static'
+ *   eco      -> blur-enabled=false
+ */
+export function applyDhruvaTier(tier) {
+    const source = getExtensionSchemaSource(DHRUVA_UUID);
+    if (!source) {
+        return {
+            ok: false,
+            changed: false,
+            tier,
+            message: 'Dhruva schema not found. Install dhruva@narkagni first.',
+        };
+    }
+    const schema = source.lookup(DHRUVA_SCHEMA_ID, true);
+    if (!schema) {
+        return {
+            ok: false,
+            changed: false,
+            tier,
+            message: 'Could not load Dhruva schema.',
+        };
+    }
+
+    const dhruva = Gio.Settings.new_full(schema, null, null);
+    const blurOn = tier !== 'eco';
+    const targetMode = tier === 'quality' ? 'dynamic' : 'static';
+    let changed = false;
+
+    if (setBoolIfChanged(dhruva, 'blur-enabled', blurOn))
+        changed = true;
+    if (blurOn && dhruva.get_string('blur-mode') !== targetMode) {
+        dhruva.set_string('blur-mode', targetMode);
+        changed = true;
+    }
+
+    if (changed)
+        Gio.Settings.sync();
+
+    return {
+        ok: true,
+        changed,
+        tier,
+        message: `Applied Dhruva tier '${tier}' (blur=${blurOn}, mode=${targetMode}).`,
+    };
+}
+
+/**
+ * Calibrates Dhruva's dynamic Liquid Glass shader, hairline border, smoked-glass
+ * fallback fill, and proportional corner radius to match Refract my Shell & Blur my Shell.
+ */
+export function syncDhruva(rmsSettings, resolvedTier = null) {
+    const source = getExtensionSchemaSource(DHRUVA_UUID);
+    if (!source) {
+        return {
+            ok: false,
+            message: 'Dhruva schema not found. Install dhruva@narkagni first.',
+        };
+    }
+    const schema = source.lookup(DHRUVA_SCHEMA_ID, true);
+    if (!schema) {
+        return { ok: false, message: 'Could not load Dhruva schema.' };
+    }
+
+    const dhruva = Gio.Settings.new_full(schema, null, null);
+    const tier = resolvedTier
+        || resolveEffectiveTier(rmsSettings.get_string('performance-profile') || 'auto', 'balanced');
+
+    const borderOpacity = rmsSettings.get_double('panel-border-opacity');
+    const bgOpacity = rmsSettings.get_double('panel-background-opacity');
+    const panelRadius = rmsSettings.get_int('panel-corner-radius');
+    const proportionalRadius = rmsSettings.get_boolean('dock-proportional-radius');
+    const iconSize = dhruva.get_int('icon-size');
+
+    dhruva.set_double('blur-intensity', 22.0);
+    dhruva.set_double('blur-vibrancy', 1.15);
+    dhruva.set_double('blur-brightness', 0.0);
+    dhruva.set_string('blur-tint-color', '#0f0f14');
+    dhruva.set_double('blur-tint-opacity', 0.42);
+    dhruva.set_double('blur-border-glow', 0.36);
+    dhruva.set_double('blur-highlight-angle', 270.0);
+    dhruva.set_string('blur-static-preset', 'abstract-dark');
+    dhruva.set_string('blur-static-source', 'preset');
+
+    dhruva.set_int('stroke-width', 1);
+    dhruva.set_string('stroke-color', '#ffffff');
+    dhruva.set_int('stroke-opacity', Math.round(clamp(borderOpacity, 0, 0.25) * 100));
+
+    dhruva.set_string('background-color', '#18181c');
+    dhruva.set_int('background-opacity', Math.round(clamp(bgOpacity, 0, 1) * 100));
+
+    const targetRadius = proportionalRadius
+        ? computeProportionalDockRadius(iconSize)
+        : Math.max(panelRadius + 2, 18);
+    dhruva.set_int('border-radius', targetRadius);
+
+    applyDhruvaTier(tier);
+    Gio.Settings.sync();
+
+    const modeNote = tier === 'quality'
+        ? 'dynamic Liquid Glass'
+        : (tier === 'balanced' ? 'static blur (iGPU/battery-friendly)' : 'eco smoked glass (blur off)');
+    return {
+        ok: true,
+        message: `Synced Dhruva dock (${modeNote}, radius ${targetRadius}px).`,
+    };
 }
 
 function setBoolIfChanged(settings, key, val) {
@@ -252,11 +383,11 @@ export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
             falloff: vDbl(1.55),
             refraction_style: vDbl(0.10),
             rgb_fringing: vDbl(0.10),
-            gloss: vDbl(0.42),
+            gloss: vDbl(0.66),
             fresnel_width: vDbl(0.75),
-            specular_strength: vDbl(0.08),
-            edge_shadow: vDbl(0.25),
-            edge_glow: vDbl(0.40),
+            specular_strength: vDbl(0.11),
+            edge_shadow: vDbl(0.10),
+            edge_glow: vDbl(0.50),
             shadow: vDbl(0.20),
             tint: vDbl(0.38),
             tint_color: vRgba(0.06, 0.06, 0.08, 1.0),
@@ -405,10 +536,18 @@ export function syncAllCompanions(rmsSettings, resolvedTier = null) {
             failed.push(res.message);
     }
 
+    if (isDhruvaInstalled()) {
+        const res = syncDhruva(rmsSettings, resolvedTier);
+        if (res.ok)
+            synced.push('Dhruva');
+        else
+            failed.push(res.message);
+    }
+
     if (synced.length === 0 && failed.length === 0) {
         return {
             ok: false,
-            message: 'No syncable companion extensions installed (Blur my Shell / Hide Top Bar).',
+            message: 'No syncable companion extensions installed (Blur my Shell / Hide Top Bar / Dhruva).',
         };
     }
 

@@ -7,9 +7,11 @@ import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/
 import {
     getCompanionStatus,
     isBlurMyShellInstalled,
+    isDhruvaInstalled,
     isHideTopBarInstalled,
     syncAllCompanions,
     syncBlurMyShell,
+    syncDhruva,
     syncHideTopBar,
 } from './src/companionSync.js';
 import { resolveEffectiveTier } from './src/powerProfile.js';
@@ -126,6 +128,20 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         addSwitchRow(
             barStyleGroup,
             settings,
+            'dock-separator-resize',
+            'Drag dock separator to resize',
+            'Drag any separator up/down (or left/right on vertical docks) to resize icon size live on Dhruva and Dash to Dock.'
+        );
+        addSwitchRow(
+            barStyleGroup,
+            settings,
+            'dock-proportional-radius',
+            'Scale dock corner radius with icon size',
+            'Keeps Dhruva dock corners concentric automatically while resizing icons.'
+        );
+        addSwitchRow(
+            barStyleGroup,
+            settings,
             'disable-panel-corners',
             'Disable Panel Corners while floating',
             'Avoids corner cutouts hanging off the screen edges.'
@@ -168,9 +184,23 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         addSpinRow(
             notifGroup,
             settings,
+            'notification-corner-radius',
+            'Notification corner radius (px)',
+            8, 28, 1
+        );
+        addSpinRow(
+            notifGroup,
+            settings,
             'notification-glass-strength',
             'Notification glass brightness',
             0.04, 0.30, 0.01, 2
+        );
+        addSwitchRow(
+            notifGroup,
+            settings,
+            'style-dhruva',
+            'Match Dhruva dock menus & Music Pill',
+            'Applies unified hairline borders, hover highlights, accent checkboxes, and recessed controls to Dhruva.'
         );
         addSwitchRow(
             notifGroup,
@@ -278,22 +308,24 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
 
         const bmsInstalled = isBlurMyShellInstalled();
         const htbInstalled = isHideTopBarInstalled();
+        const dhruvaInstalled = isDhruvaInstalled();
+        const anySyncable = bmsInstalled || htbInstalled || dhruvaInstalled;
 
         const syncGroup = new Adw.PreferencesGroup({
             title: '1-Click Stack Sync',
-            description: 'Apply calibrated Liquid Glass pipelines and intellihide defaults to detected companions.',
+            description: 'Apply calibrated Liquid Glass pipelines, Dhruva blur, and intellihide defaults to detected companions.',
         });
 
         const syncAllRow = new Adw.ActionRow({
             title: 'Sync All Detected Companions',
-            subtitle: (bmsInstalled || htbInstalled)
-                ? 'Configures Blur my Shell and Hide Top Bar in a single step.'
-                : 'Install Blur my Shell or Hide Top Bar to enable automatic sync.',
+            subtitle: anySyncable
+                ? 'Configures Blur my Shell, Hide Top Bar, and Dhruva in a single step.'
+                : 'Install Blur my Shell, Hide Top Bar, or Dhruva to enable automatic sync.',
         });
         const syncAllBtn = new Gtk.Button({
             label: 'Sync All',
             valign: Gtk.Align.CENTER,
-            sensitive: bmsInstalled || htbInstalled,
+            sensitive: anySyncable,
             css_classes: ['suggested-action'],
         });
         syncAllBtn.connect('clicked', () => {
@@ -343,6 +375,26 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         htbRow.add_suffix(htbBtn);
         htbRow.set_activatable_widget(htbBtn);
         syncGroup.add(htbRow);
+
+        const dhruvaRow = new Adw.ActionRow({
+            title: 'Sync Dhruva Dock (Liquid Glass)',
+            subtitle: dhruvaInstalled
+                ? 'Calibrates Dhruva blur, unified hairline border, concentric radius, and power-mode tier.'
+                : 'Dhruva (dhruva@narkagni) was not detected.',
+        });
+        const dhruvaBtn = new Gtk.Button({
+            label: 'Sync',
+            valign: Gtk.Align.CENTER,
+            sensitive: dhruvaInstalled,
+        });
+        dhruvaBtn.connect('clicked', () => {
+            const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
+            const result = syncDhruva(settings, tier);
+            window.add_toast(new Adw.Toast({ title: result.message }));
+        });
+        dhruvaRow.add_suffix(dhruvaBtn);
+        dhruvaRow.set_activatable_widget(dhruvaBtn);
+        syncGroup.add(dhruvaRow);
 
         stackPage.add(syncGroup);
 

@@ -30,7 +30,7 @@
       <summary>Top bar corner radius (px)</summary>
     </key>
     <key name="panel-border-opacity" type="d">
-      <default>0.08</default>
+      <default>0.14</default>
       <range min="0.0" max="0.25"/>
       <summary>Top bar hairline border opacity</summary>
     </key>
@@ -53,6 +53,16 @@
       <default>true</default>
       <summary>Match standalone dock style to floating top bar</summary>
       <description>Applies the same dark smoked-glass fill, hairline border, shadow, and hover highlights to Dash to Dock / GNOME Dash when Blur my Shell dock blur is not active.</description>
+    </key>
+    <key name="dock-separator-resize" type="b">
+      <default>true</default>
+      <summary>Drag dock separator to resize icons</summary>
+      <description>Enables macOS-style live resizing of dock icon size by dragging a separator up/down (or left/right on vertical docks) on Dhruva and Dash to Dock.</description>
+    </key>
+    <key name="dock-proportional-radius" type="b">
+      <default>true</default>
+      <summary>Scale dock corner radius with icon size</summary>
+      <description>Automatically adjusts Dhruva dock border radius proportionally when drag-resizing icons so corners stay concentric at any size.</description>
     </key>
     <key name="disable-panel-corners" type="b">
       <default>true</default>
@@ -89,10 +99,21 @@
       <default>true</default>
       <summary>Distinct frosted-glass notification cards</summary>
     </key>
+    <key name="notification-corner-radius" type="i">
+      <default>18</default>
+      <range min="8" max="28"/>
+      <summary>Notification corner radius (px)</summary>
+      <description>Unified corner radius for notification banners and stacked drawer cards.</description>
+    </key>
     <key name="notification-glass-strength" type="d">
       <default>0.13</default>
       <range min="0.04" max="0.30"/>
       <summary>Frosted glass brightness for notification cards</summary>
+    </key>
+    <key name="style-dhruva" type="b">
+      <default>true</default>
+      <summary>Match Dhruva dock menus and Music Pill</summary>
+      <description>Applies unified Liquid-Neumorphic Glass borders, hover highlights, accent checkboxes, and recessed controls to Dhruva context menus, folder menus, and Music Pill.</description>
     </key>
     <key name="style-astra-monitor" type="b">
       <default>true</default>

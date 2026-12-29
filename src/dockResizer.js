@@ -1,0 +1,498 @@
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import { computeProportionalDockRadius, quantizeIconSize } from './dockGeometry.js';
+
+const GRAB_PADDING_PX = 8;
+const UPDATE_THROTTLE_MS = 20;
+
+const HOVER_CLASS = 'rms-separator-hover';
+const DRAG_CLASS = 'rms-separator-dragging';
+
+const DOCK_BACKENDS = [
+    {
+        id: 'dhruva',
+        containerName: 'DhruvaContainer',
+        boxName: 'Dhruva',
+        boxClass: 'plank-like-dock',
+        separatorClass: 'dock-separator',
+        uuid: 'dhruva@narkagni',
+        schemaId: 'org.gnome.shell.extensions.dhruva',
+        sizeKey: 'icon-size',
+        positionKey: 'dock-position',
+        radiusKey: 'border-radius',
+        minSize: 20,
+        maxSize: 96,
+        step: 2,
+    },
+    {
+        id: 'dash-to-dock',
+        containerName: 'dashtodockContainer',
+        boxName: 'dash',
+        boxClass: 'dash',
+        separatorClass: 'dash-separator',
+        uuid: 'dash-to-dock@micxgx.gmail.com',
+        schemaId: 'org.gnome.shell.extensions.dash-to-dock',
+        sizeKey: 'dash-max-icon-size',
+        positionKey: 'dock-position',
+        radiusKey: null,
+        minSize: 16,
+        maxSize: 64,
+        step: 2,
+    },
+];
+
+export { computeProportionalDockRadius, quantizeIconSize };
+
+function hasClass(actor, name) {
+    return typeof actor?.has_style_class_name === 'function' && actor.has_style_class_name(name);
+}
+
+function getExtensionSchema(uuid, schemaId) {
+    const dirs = [
+        GLib.build_filenamev([GLib.get_home_dir(), '.local', 'share', 'gnome-shell', 'extensions', uuid, 'schemas']),
+        GLib.build_filenamev(['/usr', 'share', 'gnome-shell', 'extensions', uuid, 'schemas']),
+    ];
+    for (const schemaDir of dirs) {
+        if (GLib.file_test(GLib.build_filenamev([schemaDir, 'gschemas.compiled']), GLib.FileTest.EXISTS)) {
+            const source = Gio.SettingsSchemaSource.new_from_directory(
+                schemaDir,
+                Gio.SettingsSchemaSource.get_default(),
+                false
+            );
+            const schema = source.lookup(schemaId, true);
+            if (schema)
+                return Gio.Settings.new_full(schema, null, null);
+        }
+    }
+    return null;
+}
+
+function findDockBox(container, backend) {
+    if (!container || typeof container.get_children !== 'function')
+        return null;
+
+    if (container.get_name?.() === backend.boxName || hasClass(container, backend.boxClass))
+        return container;
+
+    for (const child of container.get_children()) {
+        const found = findDockBox(child, backend);
+        if (found)
+            return found;
+    }
+    return null;
+}
+
+function collectSeparators(root, separatorClass, out = []) {
+    if (!root)
+        return out;
+    if (hasClass(root, separatorClass))
+        out.push(root);
+    const children = typeof root.get_children === 'function' ? root.get_children() : [];
+    for (const child of children)
+        collectSeparators(child, separatorClass, out);
+    return out;
+}
+
+function getDockPosition(dockSettings, backend) {
+    try {
+        const raw = dockSettings.get_string(backend.positionKey);
+        return (raw || 'BOTTOM').toUpperCase();
+    } catch (_e) {
+        return 'BOTTOM';
+    }
+}
+
+export class DockResizer {
+    constructor(settings) {
+        this._settings = settings;
+        this._uiGroupSignals = [];
+        this._attachedBoxes = new Map(); // boxActor -> { backend, dockSettings, signalIds }
+        this._hoveredSep = null;
+        this._hoveredBox = null;
+        this._drag = null;
+
+        this._connectUiGroup();
+        this.refresh();
+    }
+
+    _connectUiGroup() {
+        const uiGroup = Main.layoutManager?.uiGroup;
+        if (!uiGroup)
+            return;
+
+        const onChange = () => this.refresh();
+        this._uiGroupSignals.push(
+            { actor: uiGroup, id: uiGroup.connect('child-added', onChange) },
+            { actor: uiGroup, id: uiGroup.connect('child-removed', onChange) }
+        );
+    }
+
+    _setCursor(actor, isVerticalDock, active) {
+        if (!actor)
+            return;
+
+        try {
+            if (typeof actor.set_cursor_type === 'function') {
+                if (!active) {
+                    actor.set_cursor_type(Clutter.CursorType.DEFAULT);
+                } else {
+                    actor.set_cursor_type(
+                        isVerticalDock ? Clutter.CursorType.EW_RESIZE : Clutter.CursorType.NS_RESIZE
+                    );
+                }
+                return;
+            }
+        } catch (_e) {
+            // Fall through to legacy Meta.Display cursor API
+        }
+
+        try {
+            if (global.display && typeof global.display.set_cursor === 'function' && Meta.Cursor) {
+                if (!active) {
+                    global.display.set_cursor(Meta.Cursor.DEFAULT);
+                } else {
+                    global.display.set_cursor(
+                        isVerticalDock ? Meta.Cursor.EAST_RESIZE : Meta.Cursor.NORTH_RESIZE
+                    );
+                }
+            }
+        } catch (_e) {
+            // Ignore cursor API unavailability
+        }
+    }
+
+    _findSeparatorAt(boxActor, backend, stageX, stageY, isVerticalDock) {
+        const separators = collectSeparators(boxActor, backend.separatorClass);
+        for (const sep of separators) {
+            if (!sep.visible || !sep.mapped)
+                continue;
+            const [sx, sy] = sep.get_transformed_position();
+            const [sw, sh] = sep.get_transformed_size();
+            if (sw <= 0 || sh <= 0)
+                continue;
+
+            const padX = isVerticalDock ? 2 : GRAB_PADDING_PX;
+            const padY = isVerticalDock ? GRAB_PADDING_PX : 2;
+            if (stageX >= sx - padX && stageX <= sx + sw + padX &&
+                stageY >= sy - padY && stageY <= sy + sh + padY) {
+                return sep;
+            }
+        }
+        return null;
+    }
+
+    _clearHover(restoreCursor = true) {
+        if (this._hoveredSep) {
+            try {
+                this._hoveredSep.remove_style_class_name(HOVER_CLASS);
+            } catch (_e) {
+                // Actor may be destroyed
+            }
+            this._hoveredSep = null;
+        }
+        if (this._hoveredBox && restoreCursor && !this._drag)
+            this._setCursor(this._hoveredBox, false, false);
+        this._hoveredBox = null;
+    }
+
+    _setHover(boxActor, sep, isVerticalDock) {
+        if (this._hoveredSep === sep && this._hoveredBox === boxActor)
+            return;
+        this._clearHover(false);
+        this._hoveredSep = sep;
+        this._hoveredBox = boxActor;
+        try {
+            sep.add_style_class_name(HOVER_CLASS);
+        } catch (_e) {
+            // Ignore destroyed separator
+        }
+        this._setCursor(boxActor, isVerticalDock, true);
+    }
+
+    _startDrag(boxActor, backend, dockSettings, sep, event) {
+        if (this._drag)
+            this._endDrag(false);
+
+        const [startX, startY] = event.get_coords();
+        const position = getDockPosition(dockSettings, backend);
+        const isVerticalDock = position === 'LEFT' || position === 'RIGHT';
+
+        let startSize = 48;
+        let startRadius = null;
+        try {
+            startSize = dockSettings.get_int(backend.sizeKey);
+            if (backend.radiusKey)
+                startRadius = dockSettings.get_int(backend.radiusKey);
+        } catch (_e) {
+            return Clutter.EVENT_PROPAGATE;
+        }
+
+        try {
+            sep.add_style_class_name(DRAG_CLASS);
+        } catch (_e) {
+            // Ignore destroyed actor
+        }
+
+        this._setCursor(boxActor, isVerticalDock, true);
+        this._setCursor(global.stage, isVerticalDock, true);
+
+        const stageSignalId = global.stage.connect('captured-event', (_stage, ev) => {
+            return this._onDragEvent(ev);
+        });
+
+        this._drag = {
+            boxActor,
+            backend,
+            dockSettings,
+            sep,
+            position,
+            isVerticalDock,
+            startX,
+            startY,
+            startSize,
+            startRadius,
+            lastAppliedSize: startSize,
+            lastUpdateUs: 0,
+            stageSignalId,
+        };
+
+        return Clutter.EVENT_STOP;
+    }
+
+    _onDragEvent(event) {
+        const drag = this._drag;
+        if (!drag)
+            return Clutter.EVENT_PROPAGATE;
+
+        const type = event.type();
+        if (type === Clutter.EventType.KEY_PRESS) {
+            if (event.get_key_symbol() === Clutter.KEY_Escape) {
+                this._endDrag(true);
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        }
+
+        if (type === Clutter.EventType.BUTTON_RELEASE) {
+            this._endDrag(false);
+            return Clutter.EVENT_STOP;
+        }
+
+        if (type === Clutter.EventType.MOTION) {
+            const [x, y] = event.get_coords();
+            let delta = 0;
+            if (drag.position === 'BOTTOM')
+                delta = drag.startY - y;
+            else if (drag.position === 'TOP')
+                delta = y - drag.startY;
+            else if (drag.position === 'LEFT')
+                delta = x - drag.startX;
+            else if (drag.position === 'RIGHT')
+                delta = drag.startX - x;
+
+            const nextSize = quantizeIconSize(
+                drag.startSize,
+                delta,
+                drag.backend.minSize,
+                drag.backend.maxSize,
+                drag.backend.step
+            );
+
+            const nowUs = GLib.get_monotonic_time();
+            if (nextSize !== drag.lastAppliedSize &&
+                (nowUs - drag.lastUpdateUs) >= UPDATE_THROTTLE_MS * 1000) {
+                this._applyDockSize(drag.dockSettings, drag.backend, nextSize, null);
+                drag.lastAppliedSize = nextSize;
+                drag.lastUpdateUs = nowUs;
+            }
+            return Clutter.EVENT_STOP;
+        }
+
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _applyDockSize(dockSettings, backend, size, explicitRadius) {
+        try {
+            dockSettings.set_int(backend.sizeKey, size);
+            if (backend.radiusKey) {
+                if (explicitRadius !== null && explicitRadius !== undefined) {
+                    dockSettings.set_int(backend.radiusKey, explicitRadius);
+                } else if (this._settings.get_boolean('dock-proportional-radius')) {
+                    dockSettings.set_int(backend.radiusKey, computeProportionalDockRadius(size));
+                }
+            }
+        } catch (_e) {
+            // Extension schema may be unavailable during disable/uninstall
+        }
+    }
+
+    _endDrag(restore) {
+        const drag = this._drag;
+        if (!drag)
+            return;
+        this._drag = null;
+
+        try {
+            global.stage.disconnect(drag.stageSignalId);
+        } catch (_e) {
+            // Already disconnected
+        }
+
+        if (restore) {
+            this._applyDockSize(drag.dockSettings, drag.backend, drag.startSize, drag.startRadius);
+        } else {
+            try {
+                Gio.Settings.sync();
+            } catch (_e) {
+                // Ignore sync errors
+            }
+        }
+
+        try {
+            drag.sep.remove_style_class_name(DRAG_CLASS);
+            drag.sep.remove_style_class_name(HOVER_CLASS);
+        } catch (_e) {
+            // Actor may be destroyed
+        }
+
+        this._setCursor(drag.boxActor, drag.isVerticalDock, false);
+        this._setCursor(global.stage, drag.isVerticalDock, false);
+        this._clearHover(true);
+    }
+
+    _attachBox(boxActor, backend) {
+        if (this._attachedBoxes.has(boxActor))
+            return;
+
+        const dockSettings = getExtensionSchema(backend.uuid, backend.schemaId);
+        if (!dockSettings)
+            return;
+
+        const signalIds = [];
+        signalIds.push(boxActor.connect('motion-event', (_actor, event) => {
+            if (this._drag)
+                return Clutter.EVENT_PROPAGATE;
+            if (!this._settings.get_boolean('dock-separator-resize')) {
+                this._clearHover(true);
+                return Clutter.EVENT_PROPAGATE;
+            }
+            const [stageX, stageY] = event.get_coords();
+            const position = getDockPosition(dockSettings, backend);
+            const isVerticalDock = position === 'LEFT' || position === 'RIGHT';
+            const sep = this._findSeparatorAt(boxActor, backend, stageX, stageY, isVerticalDock);
+            if (sep)
+                this._setHover(boxActor, sep, isVerticalDock);
+            else if (this._hoveredBox === boxActor)
+                this._clearHover(true);
+            return Clutter.EVENT_PROPAGATE;
+        }));
+
+        signalIds.push(boxActor.connect('leave-event', () => {
+            if (!this._drag && this._hoveredBox === boxActor)
+                this._clearHover(true);
+            return Clutter.EVENT_PROPAGATE;
+        }));
+
+        signalIds.push(boxActor.connect('button-press-event', (_actor, event) => {
+            if (!this._settings.get_boolean('dock-separator-resize'))
+                return Clutter.EVENT_PROPAGATE;
+            if (event.get_button() !== Clutter.BUTTON_PRIMARY)
+                return Clutter.EVENT_PROPAGATE;
+            const [stageX, stageY] = event.get_coords();
+            const position = getDockPosition(dockSettings, backend);
+            const isVerticalDock = position === 'LEFT' || position === 'RIGHT';
+            const sep = this._findSeparatorAt(boxActor, backend, stageX, stageY, isVerticalDock);
+            if (!sep)
+                return Clutter.EVENT_PROPAGATE;
+            return this._startDrag(boxActor, backend, dockSettings, sep, event);
+        }));
+
+        signalIds.push(boxActor.connect('destroy', () => {
+            if (this._drag && this._drag.boxActor === boxActor)
+                this._endDrag(false);
+            if (this._hoveredBox === boxActor)
+                this._clearHover(false);
+            this._attachedBoxes.delete(boxActor);
+        }));
+
+        this._attachedBoxes.set(boxActor, { backend, dockSettings, signalIds });
+    }
+
+    _detachBox(boxActor) {
+        const entry = this._attachedBoxes.get(boxActor);
+        if (!entry)
+            return;
+        if (this._drag && this._drag.boxActor === boxActor)
+            this._endDrag(false);
+        if (this._hoveredBox === boxActor)
+            this._clearHover(true);
+
+        for (const id of entry.signalIds) {
+            try {
+                boxActor.disconnect(id);
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+        this._setCursor(boxActor, false, false);
+        this._attachedBoxes.delete(boxActor);
+    }
+
+    refresh() {
+        const enabled = this._settings.get_boolean('dock-separator-resize');
+        if (!enabled) {
+            if (this._drag)
+                this._endDrag(false);
+            this._clearHover(true);
+            for (const boxActor of [...this._attachedBoxes.keys()])
+                this._detachBox(boxActor);
+            return;
+        }
+
+        const uiGroup = Main.layoutManager?.uiGroup;
+        if (!uiGroup)
+            return;
+
+        const seen = new Set();
+        for (const child of uiGroup.get_children()) {
+            const name = child.get_name?.() || '';
+            for (const backend of DOCK_BACKENDS) {
+                if (name !== backend.containerName && !hasClass(child, backend.containerName))
+                    continue;
+                const boxActor = findDockBox(child, backend);
+                if (boxActor) {
+                    seen.add(boxActor);
+                    this._attachBox(boxActor, backend);
+                }
+            }
+        }
+
+        for (const boxActor of [...this._attachedBoxes.keys()]) {
+            if (!seen.has(boxActor))
+                this._detachBox(boxActor);
+        }
+    }
+
+    destroy() {
+        if (this._drag)
+            this._endDrag(false);
+        this._clearHover(true);
+
+        for (const boxActor of [...this._attachedBoxes.keys()])
+            this._detachBox(boxActor);
+        this._attachedBoxes.clear();
+
+        for (const { actor, id } of this._uiGroupSignals) {
+            try {
+                actor.disconnect(id);
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+        this._uiGroupSignals = [];
+    }
+}

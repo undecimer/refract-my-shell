@@ -5,10 +5,12 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { FloatingPanel } from './src/floatingPanel.js';
 import { StyleGenerator } from './src/styleGenerator.js';
 import { ElementRefraction } from './src/elementRefraction.js';
+import { DockResizer } from './src/dockResizer.js';
 import { PowerProfileWatcher, resolveEffectiveTier } from './src/powerProfile.js';
-import { applyBlurMyShellTier, syncBlurMyShellPanelRadius } from './src/companionSync.js';
+import { applyBlurMyShellTier, applyDhruvaTier, syncBlurMyShellPanelRadius } from './src/companionSync.js';
 
 const BMS_UUID = 'blur-my-shell@aunetx';
+const DHRUVA_UUID = 'dhruva@narkagni';
 
 export default class RefractMyShellExtension extends Extension {
     enable() {
@@ -16,6 +18,7 @@ export default class RefractMyShellExtension extends Extension {
         this._floatingPanel = new FloatingPanel(this._settings);
         this._styleGenerator = new StyleGenerator(this._settings);
         this._refraction = new ElementRefraction(this._settings);
+        this._dockResizer = new DockResizer(this._settings);
         this._powerWatcher = new PowerProfileWatcher(() => {
             this._applyAll();
         });
@@ -41,10 +44,11 @@ export default class RefractMyShellExtension extends Extension {
         this._floatingPanel?.apply();
         if (this._settings.get_boolean('floating-panel'))
             syncBlurMyShellPanelRadius(this._settings.get_int('panel-corner-radius'));
-        this._styleGenerator?.apply(St).catch(e => {
+        this._styleGenerator?.apply(St, tier).catch(e => {
             console.warn(`[Refract my Shell] Failed to apply stylesheet: ${e.message}`);
         });
         this._refraction?.refresh(tier);
+        this._dockResizer?.refresh();
 
         if (this._settings.get_boolean('auto-sync-bms-mode')) {
             try {
@@ -53,6 +57,13 @@ export default class RefractMyShellExtension extends Extension {
                     applyBlurMyShellTier(tier);
             } catch (e) {
                 console.warn(`[Refract my Shell] Failed to sync Blur my Shell tier: ${e.message}`);
+            }
+            try {
+                const dhruva = Main.extensionManager?.lookup?.(DHRUVA_UUID);
+                if (dhruva && dhruva.state === 1 /* ENABLED */)
+                    applyDhruvaTier(tier);
+            } catch (e) {
+                console.warn(`[Refract my Shell] Failed to sync Dhruva tier: ${e.message}`);
             }
         }
     }
@@ -68,6 +79,9 @@ export default class RefractMyShellExtension extends Extension {
         }
         this._powerWatcher?.destroy();
         this._powerWatcher = null;
+
+        this._dockResizer?.destroy();
+        this._dockResizer = null;
 
         this._refraction?.destroy();
         this._refraction = null;

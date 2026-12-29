@@ -177,10 +177,11 @@ export class ElementRefraction {
     }
 
     _syncNotifications(root, enabled) {
+        const radius = this._settings.get_int('notification-corner-radius');
         walkActors(root, actor => {
             if (hasClass(actor, 'message') || hasClass(actor, 'notification-banner')) {
                 if (enabled)
-                    this._attachEffect(actor, 16);
+                    this._attachEffect(actor, radius);
                 else
                     this._detachEffect(actor);
             }
@@ -209,8 +210,9 @@ export class ElementRefraction {
                 this._connect(actor, 'style-changed', () => {
                     const { refrPanel: live } = this._getRefractionFlags();
                     const active = hasPseudo(actor, 'checked') || hasPseudo(actor, 'active');
+                    const panelBtnRadius = computePanelButtonRadius(this._settings.get_int('panel-corner-radius'));
                     if (live && active)
-                        this._attachEffect(actor, 12);
+                        this._attachEffect(actor, panelBtnRadius);
                     else
                         this._detachEffect(actor);
                 });
