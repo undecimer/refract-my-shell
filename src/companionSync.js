@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import { resolveEffectiveTier } from './powerProfile.js';
-import { computeProportionalDockRadius } from './dockGeometry.js';
+import { computeDhruvaBorderRadius } from './dockGeometry.js';
 
 const BMS_UUID = 'blur-my-shell@aunetx';
 const BMS_SCHEMA_ID = 'org.gnome.shell.extensions.blur-my-shell';
@@ -204,7 +204,7 @@ export function applyDhruvaTier(tier) {
  * Calibrates Dhruva's dynamic Liquid Glass shader, hairline border, smoked-glass
  * fallback fill, and proportional corner radius to match Refract my Shell & Blur my Shell.
  */
-export function syncDhruva(rmsSettings, resolvedTier = null) {
+export function syncDhruva(rmsSettings, resolvedTier = null, scaleFactor = 1) {
     const source = getExtensionSchemaSource(DHRUVA_UUID);
     if (!source) {
         return {
@@ -226,14 +226,16 @@ export function syncDhruva(rmsSettings, resolvedTier = null) {
     const panelRadius = rmsSettings.get_int('panel-corner-radius');
     const proportionalRadius = rmsSettings.get_boolean('dock-proportional-radius');
     const iconSize = dhruva.get_int('icon-size');
+    const blurOn = tier !== 'eco';
+    const safeScale = Math.max(1, Number(scaleFactor) || 1);
 
     dhruva.set_double('blur-intensity', 22.0);
     dhruva.set_double('blur-vibrancy', 1.15);
     dhruva.set_double('blur-brightness', 0.0);
     dhruva.set_string('blur-tint-color', '#0f0f14');
     dhruva.set_double('blur-tint-opacity', 0.42);
-    dhruva.set_double('blur-border-glow', 0.36);
-    dhruva.set_double('blur-highlight-angle', 270.0);
+    dhruva.set_double('blur-border-glow', 0.24);
+    dhruva.set_double('blur-highlight-angle', 308.0);
     dhruva.set_string('blur-static-preset', 'abstract-dark');
     dhruva.set_string('blur-static-source', 'preset');
 
@@ -245,8 +247,8 @@ export function syncDhruva(rmsSettings, resolvedTier = null) {
     dhruva.set_int('background-opacity', Math.round(clamp(bgOpacity, 0, 1) * 100));
 
     const targetRadius = proportionalRadius
-        ? computeProportionalDockRadius(iconSize)
-        : Math.max(panelRadius + 2, 18);
+        ? computeDhruvaBorderRadius(iconSize, safeScale, blurOn)
+        : Math.max(6, Math.round(Math.max(panelRadius + 2, 18) / (blurOn ? safeScale : 1)));
     dhruva.set_int('border-radius', targetRadius);
 
     applyDhruvaTier(tier);
@@ -516,7 +518,7 @@ export function syncBlurMyShellPanelRadius(radius) {
  * Syncs all installed, syncable companion extensions in one shot.
  * Returns { ok: boolean, message: string }.
  */
-export function syncAllCompanions(rmsSettings, resolvedTier = null) {
+export function syncAllCompanions(rmsSettings, resolvedTier = null, scaleFactor = 1) {
     const synced = [];
     const failed = [];
 
@@ -537,7 +539,7 @@ export function syncAllCompanions(rmsSettings, resolvedTier = null) {
     }
 
     if (isDhruvaInstalled()) {
-        const res = syncDhruva(rmsSettings, resolvedTier);
+        const res = syncDhruva(rmsSettings, resolvedTier, scaleFactor);
         if (res.ok)
             synced.push('Dhruva');
         else

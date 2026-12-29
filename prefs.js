@@ -330,7 +330,8 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         });
         syncAllBtn.connect('clicked', () => {
             const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
-            const result = syncAllCompanions(settings, tier);
+            const scaleFactor = window.get_scale_factor?.() || 1;
+            const result = syncAllCompanions(settings, tier, scaleFactor);
             window.add_toast(new Adw.Toast({ title: result.message }));
         });
         syncAllRow.add_suffix(syncAllBtn);
@@ -389,7 +390,8 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         });
         dhruvaBtn.connect('clicked', () => {
             const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
-            const result = syncDhruva(settings, tier);
+            const scaleFactor = window.get_scale_factor?.() || 1;
+            const result = syncDhruva(settings, tier, scaleFactor);
             window.add_toast(new Adw.Toast({ title: result.message }));
         });
         dhruvaRow.add_suffix(dhruvaBtn);

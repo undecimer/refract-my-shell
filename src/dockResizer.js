@@ -2,12 +2,18 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { computeProportionalDockRadius, quantizeIconSize } from './dockGeometry.js';
+import {
+    computeDhruvaBorderRadius,
+    computeProportionalDockRadius,
+    quantizeIconSize,
+} from './dockGeometry.js';
 
 const GRAB_PADDING_PX = 8;
-const UPDATE_THROTTLE_MS = 20;
+const UPDATE_THROTTLE_MS = 85;
+const SETTLE_SYNC_DELAY_MS = 120;
 
 const HOVER_CLASS = 'rms-separator-hover';
 const DRAG_CLASS = 'rms-separator-dragging';
@@ -114,6 +120,7 @@ export class DockResizer {
         this._hoveredSep = null;
         this._hoveredBox = null;
         this._drag = null;
+        this._settleTimerId = 0;
 
         this._connectUiGroup();
         this.refresh();
@@ -213,9 +220,69 @@ export class DockResizer {
         this._setCursor(boxActor, isVerticalDock, true);
     }
 
-    _startDrag(boxActor, backend, dockSettings, sep, event) {
+    _freezeDhruvaMagnification(container, boxActor) {
+        if (!container)
+            return;
+
+        container._isDragging = true;
+        container._suppressZoom = true;
+        container._isZoomActive = false;
+        container._magNeedsFrames = false;
+        container._magMotionPending = false;
+
+        try {
+            if (container._magTooltip && container._magTooltip.visible)
+                container._magTooltip.hide();
+        } catch (_e) {
+            // Tooltip may already be gone
+        }
+
+        if (boxActor && typeof boxActor.get_children === 'function') {
+            for (const child of boxActor.get_children()) {
+                try {
+                    child.remove_all_transitions?.();
+                    child.scale_x = 1.0;
+                    child.scale_y = 1.0;
+                    child.translation_x = 0;
+                    child.translation_y = 0;
+                    child.rotation_angle_x = 0;
+                    child.rotation_angle_y = 0;
+                    child.rotation_angle_z = 0;
+                } catch (_e) {
+                    // Ignore destroyed child
+                }
+            }
+        }
+
+        const bg = container.bgActor;
+        if (bg) {
+            try {
+                bg.remove_all_transitions?.();
+                bg.scale_x = 1.0;
+                bg.scale_y = 1.0;
+                bg.translation_x = 0;
+                bg.translation_y = 0;
+                if (Number.isFinite(bg._baseX) && Number.isFinite(bg._baseY))
+                    bg.set_position(bg._baseX, bg._baseY);
+                if (Number.isFinite(bg._baseW) && Number.isFinite(bg._baseH) && bg._baseW > 0 && bg._baseH > 0)
+                    bg.set_size(bg._baseW, bg._baseH);
+            } catch (_e) {
+                // Ignore destroyed bgActor
+            }
+        }
+    }
+
+    _clearSettleTimer() {
+        if (this._settleTimerId) {
+            GLib.Source.remove(this._settleTimerId);
+            this._settleTimerId = 0;
+        }
+    }
+
+    _startDrag(boxActor, container, backend, dockSettings, sep, event) {
         if (this._drag)
             this._endDrag(false);
+        this._clearSettleTimer();
 
         const [startX, startY] = event.get_coords();
         const position = getDockPosition(dockSettings, backend);
@@ -231,6 +298,9 @@ export class DockResizer {
             return Clutter.EVENT_PROPAGATE;
         }
 
+        if (backend.id === 'dhruva')
+            this._freezeDhruvaMagnification(container, boxActor);
+
         try {
             sep.add_style_class_name(DRAG_CLASS);
         } catch (_e) {
@@ -240,21 +310,32 @@ export class DockResizer {
         this._setCursor(boxActor, isVerticalDock, true);
         this._setCursor(global.stage, isVerticalDock, true);
 
+        let grab = null;
+        try {
+            if (typeof global.stage.grab === 'function')
+                grab = global.stage.grab(boxActor);
+        } catch (_e) {
+            grab = null;
+        }
+
         const stageSignalId = global.stage.connect('captured-event', (_stage, ev) => {
             return this._onDragEvent(ev);
         });
 
         this._drag = {
             boxActor,
+            container,
             backend,
             dockSettings,
             sep,
+            grab,
             position,
             isVerticalDock,
             startX,
             startY,
             startSize,
             startRadius,
+            pendingSize: startSize,
             lastAppliedSize: startSize,
             lastUpdateUs: 0,
             stageSignalId,
@@ -277,12 +358,18 @@ export class DockResizer {
             return Clutter.EVENT_PROPAGATE;
         }
 
-        if (type === Clutter.EventType.BUTTON_RELEASE) {
+        if (type === Clutter.EventType.BUTTON_RELEASE || type === Clutter.EventType.TOUCH_END) {
             this._endDrag(false);
             return Clutter.EVENT_STOP;
         }
 
         if (type === Clutter.EventType.MOTION) {
+            // Belt-and-suspenders guard for Wayland if button release was consumed elsewhere
+            if ((event.get_state() & Clutter.ModifierType.BUTTON1_MASK) === 0) {
+                this._endDrag(false);
+                return Clutter.EVENT_PROPAGATE;
+            }
+
             const [x, y] = event.get_coords();
             let delta = 0;
             if (drag.position === 'BOTTOM')
@@ -301,6 +388,7 @@ export class DockResizer {
                 drag.backend.maxSize,
                 drag.backend.step
             );
+            drag.pendingSize = nextSize;
 
             const nowUs = GLib.get_monotonic_time();
             if (nextSize !== drag.lastAppliedSize &&
@@ -322,7 +410,16 @@ export class DockResizer {
                 if (explicitRadius !== null && explicitRadius !== undefined) {
                     dockSettings.set_int(backend.radiusKey, explicitRadius);
                 } else if (this._settings.get_boolean('dock-proportional-radius')) {
-                    dockSettings.set_int(backend.radiusKey, computeProportionalDockRadius(size));
+                    if (backend.id === 'dhruva') {
+                        const scaleFactor = St.ThemeContext.get_for_stage(global.stage)?.scale_factor || 1;
+                        const blurEnabled = dockSettings.get_boolean('blur-enabled');
+                        dockSettings.set_int(
+                            backend.radiusKey,
+                            computeDhruvaBorderRadius(size, scaleFactor, blurEnabled)
+                        );
+                    } else {
+                        dockSettings.set_int(backend.radiusKey, computeProportionalDockRadius(size));
+                    }
                 }
             }
         } catch (_e) {
@@ -342,14 +439,38 @@ export class DockResizer {
             // Already disconnected
         }
 
+        try {
+            drag.grab?.dismiss?.();
+        } catch (_e) {
+            // Grab already dismissed
+        }
+
         if (restore) {
             this._applyDockSize(drag.dockSettings, drag.backend, drag.startSize, drag.startRadius);
         } else {
+            if (drag.pendingSize !== drag.lastAppliedSize)
+                this._applyDockSize(drag.dockSettings, drag.backend, drag.pendingSize, null);
             try {
                 Gio.Settings.sync();
             } catch (_e) {
                 // Ignore sync errors
             }
+        }
+
+        if (drag.backend.id === 'dhruva' && drag.container) {
+            drag.container._isDragging = false;
+            drag.container._suppressZoom = false;
+            const container = drag.container;
+            this._clearSettleTimer();
+            this._settleTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_SYNC_DELAY_MS, () => {
+                this._settleTimerId = 0;
+                try {
+                    container._dockUI?.dockBlur?.syncGeometry?.();
+                } catch (_e) {
+                    // Container may have been destroyed
+                }
+                return GLib.SOURCE_REMOVE;
+            });
         }
 
         try {
@@ -364,7 +485,7 @@ export class DockResizer {
         this._clearHover(true);
     }
 
-    _attachBox(boxActor, backend) {
+    _attachBox(boxActor, container, backend) {
         if (this._attachedBoxes.has(boxActor))
             return;
 
@@ -408,7 +529,7 @@ export class DockResizer {
             const sep = this._findSeparatorAt(boxActor, backend, stageX, stageY, isVerticalDock);
             if (!sep)
                 return Clutter.EVENT_PROPAGATE;
-            return this._startDrag(boxActor, backend, dockSettings, sep, event);
+            return this._startDrag(boxActor, container, backend, dockSettings, sep, event);
         }));
 
         signalIds.push(boxActor.connect('destroy', () => {
@@ -419,7 +540,7 @@ export class DockResizer {
             this._attachedBoxes.delete(boxActor);
         }));
 
-        this._attachedBoxes.set(boxActor, { backend, dockSettings, signalIds });
+        this._attachedBoxes.set(boxActor, { container, backend, dockSettings, signalIds });
     }
 
     _detachBox(boxActor) {
@@ -466,7 +587,7 @@ export class DockResizer {
                 const boxActor = findDockBox(child, backend);
                 if (boxActor) {
                     seen.add(boxActor);
-                    this._attachBox(boxActor, backend);
+                    this._attachBox(boxActor, child, backend);
                 }
             }
         }
@@ -478,6 +599,7 @@ export class DockResizer {
     }
 
     destroy() {
+        this._clearSettleTimer();
         if (this._drag)
             this._endDrag(false);
         this._clearHover(true);
