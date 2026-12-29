@@ -12,7 +12,7 @@ import {
 
 const GRAB_PADDING_PX = 8;
 const POLL_INTERVAL_MS = 30;
-const UPDATE_THROTTLE_MS = 85;
+const UPDATE_THROTTLE_MS = 65;
 const SETTLE_SYNC_DELAY_MS = 120;
 
 const HOVER_CLASS = 'rms-separator-hover';
@@ -228,7 +228,8 @@ export class DockResizer {
         if (!container)
             return;
 
-        container._isDragging = true;
+        // Only suppress hover-zoom; never set _isDragging because Dhruva's renderDock()
+        // skips all live icon-size updates while _isDragging is true.
         container._suppressZoom = true;
         container._isZoomActive = false;
         container._magNeedsFrames = false;
@@ -283,6 +284,40 @@ export class DockResizer {
         }
     }
 
+    _computeEffectiveMaxSize(container, boxActor, dockSettings, backend, isVerticalDock) {
+        if (backend.id !== 'dhruva')
+            return backend.maxSize;
+
+        try {
+            const monitor = Main.layoutManager?.findMonitorForActor?.(container)
+                ?? Main.layoutManager?.primaryMonitor;
+            if (!monitor)
+                return backend.maxSize;
+
+            const availableSpace = isVerticalDock ? monitor.height : monitor.width;
+            const children = typeof boxActor?.get_children === 'function' ? boxActor.get_children() : [];
+            let itemCount = 0;
+            for (const child of children) {
+                if (child?.visible && !hasClass(child, backend.separatorClass))
+                    itemCount++;
+            }
+            itemCount = Math.max(1, itemCount);
+
+            let spacing = 6;
+            try {
+                spacing = dockSettings.get_int('icon-spacing');
+            } catch (_e) {
+                spacing = 6;
+            }
+
+            const rawMax = Math.floor((availableSpace - 64) / itemCount - spacing);
+            const snapped = Math.round(rawMax / backend.step) * backend.step;
+            return Math.max(36, Math.min(backend.maxSize, snapped));
+        } catch (_e) {
+            return backend.maxSize;
+        }
+    }
+
     _startDrag(boxActor, container, backend, dockSettings, sep, origCursorType) {
         if (this._drag)
             this._endDrag(false);
@@ -291,11 +326,14 @@ export class DockResizer {
         const [startX, startY] = global.get_pointer();
         const position = getDockPosition(dockSettings, backend);
         const isVerticalDock = position === 'LEFT' || position === 'RIGHT';
+        const effectiveMaxSize = this._computeEffectiveMaxSize(
+            container, boxActor, dockSettings, backend, isVerticalDock
+        );
 
         let startSize = 48;
         let startRadius = null;
         try {
-            startSize = dockSettings.get_int(backend.sizeKey);
+            startSize = Math.min(dockSettings.get_int(backend.sizeKey), effectiveMaxSize);
             if (backend.radiusKey)
                 startRadius = dockSettings.get_int(backend.radiusKey);
         } catch (_e) {
@@ -340,6 +378,7 @@ export class DockResizer {
             origCursorType,
             position,
             isVerticalDock,
+            effectiveMaxSize,
             startX,
             startY,
             startSize,
@@ -379,7 +418,7 @@ export class DockResizer {
             drag.startSize,
             delta,
             drag.backend.minSize,
-            drag.backend.maxSize,
+            drag.effectiveMaxSize,
             drag.backend.step
         );
         drag.pendingSize = nextSize;
@@ -430,6 +469,7 @@ export class DockResizer {
             // Already disconnected
         }
 
+        const sizeChanged = restore || drag.pendingSize !== drag.lastAppliedSize || drag.pendingSize !== drag.startSize;
         if (restore) {
             this._applyDockSize(drag.dockSettings, drag.backend, drag.startSize, drag.startRadius);
         } else {
@@ -443,9 +483,15 @@ export class DockResizer {
         }
 
         if (drag.backend.id === 'dhruva' && drag.container) {
-            drag.container._isDragging = false;
             drag.container._suppressZoom = false;
             const container = drag.container;
+            if (sizeChanged) {
+                try {
+                    container._dockUI?.queueRender?.('full', true);
+                } catch (_e) {
+                    // Container may have been destroyed
+                }
+            }
             this._clearSettleTimer();
             this._settleTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_SYNC_DELAY_MS, () => {
                 this._settleTimerId = 0;

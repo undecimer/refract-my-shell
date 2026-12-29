@@ -5,6 +5,8 @@ import { computePanelButtonRadius } from './styleGenerator.js';
 
 const EFFECT_NAME = 'rms-glass-refraction';
 const BMS_SKIP_CLASS = 'bms-popup-blur-skip';
+const BMS_OPT_IN_CLASS = 'bms-popup-blur-target';
+const BMS_UUID = 'blur-my-shell@aunetx';
 
 function hasClass(actor, name) {
     return typeof actor?.has_style_class_name === 'function' && actor.has_style_class_name(name);
@@ -36,6 +38,8 @@ export class ElementRefraction {
         this._effects = new Map(); // actor -> effect
         this._watchedActors = new Set();
         this._skippedSubmenus = new Set();
+        this._dhruvaPopups = new Map(); // panel -> { bgDrawingArea, styleId, destroyId }
+        this._normalizingPopupStyle = false;
         this._effectiveTier = 'quality';
 
         const onScaleOrMonitorChange = () => {
@@ -155,11 +159,137 @@ export class ElementRefraction {
             this._syncQuickSettings(qsBox, skipSubmenus, refrToggles);
         }
 
+        // 4. Dhruva preview, context & folder popups (opt into Blur my Shell Liquid Glass)
+        const uiGroup = Main.layoutManager?.uiGroup;
+        if (uiGroup) {
+            if (!this._watchedActors.has(uiGroup)) {
+                this._watchedActors.add(uiGroup);
+                this._connect(uiGroup, 'child-added', (_parent, child) => {
+                    if (hasClass(child, 'context-menu-overlay'))
+                        this._syncDhruvaPopups();
+                });
+                this._connect(uiGroup, 'destroy', () => this._watchedActors.delete(uiGroup));
+            }
+            this._syncDhruvaPopups();
+        }
+
         // Update params on any currently attached effects
         if (refrEnabled) {
             const params = this._getEffectParams();
             for (const effect of this._effects.values())
                 effect.updateParams(params);
+        }
+    }
+
+    _isBmsPopupActive() {
+        if (this._effectiveTier === 'eco')
+            return false;
+        if (!this._settings.get_boolean('style-dhruva'))
+            return false;
+        try {
+            const bms = Main.extensionManager?.lookup?.(BMS_UUID);
+            return Boolean(bms && bms.state === 1 /* ENABLED */);
+        } catch (_e) {
+            return false;
+        }
+    }
+
+    _normalizeDhruvaPopupStyle(panel) {
+        if (this._normalizingPopupStyle || !panel)
+            return;
+        const style = typeof panel.get_style === 'function' ? (panel.get_style() || '') : (panel.style || '');
+        const desired = 'background-color: transparent; border: none; box-shadow: none; padding: 12px; border-radius: 18px;';
+        if (style === desired)
+            return;
+        this._normalizingPopupStyle = true;
+        try {
+            panel.set_style(desired);
+        } catch (_e) {
+            // Panel may be mid-destroy
+        } finally {
+            this._normalizingPopupStyle = false;
+        }
+    }
+
+    _releaseDhruvaPopup(panel) {
+        const entry = this._dhruvaPopups.get(panel);
+        if (!entry)
+            return;
+        this._dhruvaPopups.delete(panel);
+        if (entry.styleId) {
+            try {
+                panel.disconnect(entry.styleId);
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+        if (entry.destroyId) {
+            try {
+                panel.disconnect(entry.destroyId);
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+        try {
+            panel.remove_style_class_name(BMS_OPT_IN_CLASS);
+        } catch (_e) {
+            // Already destroyed
+        }
+        if (entry.bgDrawingArea) {
+            try {
+                entry.bgDrawingArea.opacity = 255;
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+    }
+
+    _syncDhruvaPopups() {
+        const uiGroup = Main.layoutManager?.uiGroup;
+        if (!uiGroup)
+            return;
+
+        if (!this._isBmsPopupActive()) {
+            for (const panel of [...this._dhruvaPopups.keys()])
+                this._releaseDhruvaPopup(panel);
+            return;
+        }
+
+        for (const child of uiGroup.get_children()) {
+            if (!hasClass(child, 'context-menu-overlay'))
+                continue;
+
+            const containers = typeof child.get_children === 'function' ? child.get_children() : [];
+            for (const menuContainer of containers) {
+                const parts = typeof menuContainer.get_children === 'function' ? menuContainer.get_children() : [];
+                let panel = null;
+                let bgDrawingArea = null;
+                for (const part of parts) {
+                    if (hasClass(part, 'context-menu-panel'))
+                        panel = part;
+                    else if (part instanceof St.DrawingArea)
+                        bgDrawingArea = part;
+                }
+                if (!panel)
+                    continue;
+
+                if (!hasClass(panel, BMS_OPT_IN_CLASS))
+                    panel.add_style_class_name(BMS_OPT_IN_CLASS);
+                if (bgDrawingArea)
+                    bgDrawingArea.opacity = 0;
+                this._normalizeDhruvaPopupStyle(panel);
+
+                if (!this._dhruvaPopups.has(panel)) {
+                    const styleId = panel.connect('notify::style', () => {
+                        if (this._isBmsPopupActive())
+                            this._normalizeDhruvaPopupStyle(panel);
+                    });
+                    const destroyId = panel.connect('destroy', () => {
+                        this._dhruvaPopups.delete(panel);
+                    });
+                    this._dhruvaPopups.set(panel, { bgDrawingArea, styleId, destroyId });
+                }
+            }
         }
     }
 
@@ -275,6 +405,11 @@ export class ElementRefraction {
             }
         }
         this._skippedSubmenus.clear();
+
+        for (const panel of [...this._dhruvaPopups.keys()])
+            this._releaseDhruvaPopup(panel);
+        this._dhruvaPopups.clear();
+
         this._watchedActors.clear();
     }
 }
