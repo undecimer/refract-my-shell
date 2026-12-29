@@ -18,7 +18,7 @@
 
 ## Features
 
-- **Floating Top Bar Pill:** Detaches `#panel` from the screen edges with configurable top/side/bottom margins, corner radius, hairline border, and borderless glassy button highlights (automatically suppresses `panel-corners@aunetx` conflicts).
+- **Floating Top Bar Pill:** Detaches `#panel` from the screen edges with configurable top/side/bottom margins, corner radius, hairline border, and borderless glassy button highlights (automatically suppresses `panel-corners@aunetx` conflicts and auto-heals stale **Hide Top Bar** `panelBox.y` offsets after multi-monitor unplugs or display scale changes).
 - **Physical Glass-Neumorphism:**
   - **OFF Quick Settings toggles:** Carved, recessed glass wells with subtle inner shadow.
   - **ON Quick Settings toggles:** Raised, backlit translucent accent glass keys that automatically follow GNOME's accent color (`-st-accent-color`).
