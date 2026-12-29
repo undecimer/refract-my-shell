@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  A Liquid Glass companion extension for <strong>GNOME Shell 48–51</strong> — floating top bar, physical glass-neumorphic controls, distinct frosted notifications, per-element GLSL optical refraction, and 1-click companion stack sync.
+  A Liquid Glass companion extension for <strong>GNOME Shell 48–51</strong> — floating top bar, physical glass-neumorphic controls, Dhruva & Dash to Dock live resize + Liquid Glass sync, frosted notifications, per-element GLSL optical refraction, and 1-click companion stack sync.
 </p>
 
 <p align="center">
@@ -18,14 +18,19 @@
 
 ## Features
 
-- **Floating Top Bar Pill:** Detaches `#panel` from the screen edges with configurable top/side/bottom margins, corner radius, hairline border, and borderless glassy button highlights (automatically suppresses `panel-corners@aunetx` conflicts and auto-heals stale **Hide Top Bar** `panelBox.y` offsets after multi-monitor unplugs or display scale changes).
+- **Floating Top Bar Pill:** Detaches `#panel` from the screen edges with configurable top/side/bottom margins, corner radius, hairline border, concentric active button corner radii (`max(3, R - 4)`), symmetric outer-edge inset, and live Blur my Shell panel corner-radius sync (automatically suppresses `panel-corners@aunetx` conflicts and auto-heals stale **Hide Top Bar** `panelBox.y` offsets after multi-monitor unplugs or display scale changes).
 - **Physical Glass-Neumorphism:**
   - **OFF Quick Settings toggles:** Carved, recessed glass wells with subtle inner shadow.
   - **ON Quick Settings toggles:** Raised, backlit translucent accent glass keys that automatically follow GNOME's accent color (`-st-accent-color`).
   - **Momentary circular buttons:** Softly raised glass pills in Quick Settings and **Astra Monitor** footer popups.
   - **Recessed subpanels:** Adds `bms-popup-blur-skip` on `.quick-toggle-menu` so Blur my Shell never draws a nested double-rim inside subpanels.
-- **Distinct Stacked Notifications:** Raised frosted-glass cards with clean spacing and progressive depth dimming for `:second-in-stack` and `:lower-in-stack` notifications.
-- **Optional Per-Element GLSL Refraction:** Lightweight rounded-rectangle SDF optical edge bend, top-biased Fresnel specular rim, and subtle chromatic dispersion for notifications, active top bar pills, and (opt-in) active Quick Settings toggles.
+- **Distinct Stacked Notifications:** Raised frosted-glass cards with configurable corner radius (`18px` default), clean spacing, progressive depth dimming for `:second-in-stack` and `:lower-in-stack` notifications, and tier-aware high-opacity smoked-glass drawer cards (`.message-list .message`, `0.99` in Eco / `0.94` in Quality & Balanced) so stacked notifications never bleed text through each other while floating `.notification-banner` toasts stay translucent over Liquid Glass.
+- **First-Class Dhruva Dock Integration:**
+  - Routes Dhruva through Blur my Shell's native `DhruvaContainer` Liquid Glass pipeline (both Normal View and Overview) with a clean smoked-glass fallback in Eco mode and suppression of ghost Dash-to-Dock blur in Overview.
+  - Opts Dhruva preview, context, and folder popups (`.context-menu-panel`) into Blur my Shell's `bms-popup-blur-target` for matching Liquid Glass refraction.
+  - Hides Dhruva's running-app background boxes (`tooltip-opacity = 0`) and locks running-app slot dimensions so opening or closing apps never shifts dock size.
+- **macOS-Style Live Separator Drag-to-Resize:** Drag any dock separator on **Dhruva** or **Dash to Dock** up/down (or left/right on vertical docks) to resize icon size live (`Escape` to cancel), with dynamic screen-fit max sizing and automatic proportional corner radius (`dock-proportional-radius`).
+- **Optional Per-Element GLSL Refraction:** Lightweight rounded-rectangle SDF optical edge bend, top-biased Fresnel specular rim, and subtle chromatic dispersion for notifications, active top bar pills, and (opt-in) active Quick Settings toggles — with fractional-scaling (`125%` / `133%` / `150%`) UV & alignment fixes and unified `1px` hairline glass borders across the top bar, dock, notifications, and popups.
 - **Automatic GNOME Power-Mode Switching (Default: `auto`) & Manual Overrides:**
   - Watches `org.freedesktop.UPower.PowerProfiles` D-Bus (with `net.hadess.PowerProfiles` & `Gio.PowerProfileMonitor` fallbacks) and live-syncs both Refract my Shell shaders and Blur my Shell (`auto-sync-bms-mode`):
     - **Performance → `quality`:** Real-time dynamic Liquid Glass blur (`static-blur=false`) + full GLSL optical refraction.
@@ -33,7 +38,7 @@
     - **Power Saver → `eco`:** Opaque Libadwaita smoked-glass top bar & matching standalone dock (`style-dock-fallback`), zero shaders, zero blur (`blur=false`).
   - You can also force `quality`, `balanced`, or `eco` manually anytime in **Refract my Shell → Refraction → Performance mode**.
 - **Analytical SDF Refraction & Paint Optimizations:** Exact analytical rounded-box gradient (no 4-tap finite-difference SDF evaluations), interior early-exit fast path (skips ~80% of interior pixels), cached border-radius lookups, dirty-checked shader uniforms, and automatic FBO release when actors hide or unmap.
-- **Companion Stack Detection & 1-Click Sync:** Built-in **Companion Stack** preferences page that detects installed companion extensions, links directly to `extensions.gnome.org`, and syncs calibrated **Blur my Shell** pipelines + **Hide Top Bar** intellihide defaults in one click (and works cleanly standalone without Blur my Shell).
+- **Companion Stack Detection & 1-Click Sync:** Built-in **Companion Stack** preferences page that detects installed companion extensions, links directly to `extensions.gnome.org`, and syncs calibrated **Blur my Shell** pipelines, **Hide Top Bar** focused-window intellihide defaults (`enable-active-window = true`), and **Dhruva** dock/popup integration in one click (and works cleanly standalone without Blur my Shell).
 
 ## Companion Stack
 
@@ -42,8 +47,9 @@ Refract my Shell works independently, or pairs with these extensions for the com
 | Extension | Role | Required? | Auto-Sync |
 | --- | --- | :---: | :---: |
 | [Blur my Shell](https://extensions.gnome.org/extension/3193/blur-my-shell/) (`v80+`) | Dynamic Liquid Glass blur & refraction for dock, top bar, and popups | Recommended | Yes (pipelines + settings) |
-| [Hide Top Bar](https://extensions.gnome.org/extension/545/hide-top-bar/) | Auto-hides the floating top bar when a window is maximized | Recommended | Yes (intellihide) |
-| [Dash to Dock](https://extensions.gnome.org/extension/307/dash-to-dock/) | Floating rounded dock paired with Liquid Glass blur | Recommended | — |
+| [Hide Top Bar](https://extensions.gnome.org/extension/545/hide-top-bar/) | Auto-hides the floating top bar only when the focused window overlaps it | Recommended | Yes (active-window intellihide) |
+| [Dhruva](https://extensions.gnome.org/extension/9495/dhruva/) | macOS-style dock with pinned folders, hover zoom, live separator resize & Liquid Glass popups | Optional (alt to Dash to Dock) | Yes (Liquid Glass + popups + power mode) |
+| [Dash to Dock](https://extensions.gnome.org/extension/307/dash-to-dock/) | Floating rounded dock paired with Liquid Glass blur & live separator drag-to-resize | Recommended | Live resize compatible |
 | [Rounded Window Corners Native](https://extensions.gnome.org/extension/10809/rounded-window-corners-native/) | Matches GTK, Qt, Chromium/Electron, Firefox, and Wine windows to Libadwaita corners | Recommended | — |
 | [Astra Monitor](https://extensions.gnome.org/extension/6682/astra-monitor/) | Optional hardware monitor whose footer buttons are styled to match | Optional | — |
 
@@ -94,6 +100,7 @@ refract-my-shell/
 ├── prefs.js                      # GTK4 / Libadwaita preferences (4 pages)
 ├── Makefile                      # compile-schemas, install, pack, install-stack
 ├── assets/
+│   ├── banner.png                # README banner artwork
 │   ├── icon.svg                  # Optical prism-droplet icon (vector source)
 │   └── icon.png                  # 512×512 preview render
 ├── schemas/
@@ -103,9 +110,12 @@ refract-my-shell/
 └── src/
     ├── floatingPanel.js          # Top bar floating class & panel-corners helper
     ├── styleGenerator.js         # Dynamic St CSS generator & hot-reloader
+    ├── powerProfile.js           # GNOME PowerProfiles D-Bus watcher & tier resolver
     ├── glassEffect.js            # Safe Clutter.ShaderEffect optical glass effect
-    ├── elementRefraction.js      # Tracks notifications, active pill, subpanels & toggles
-    ├── companionSync.js          # Blur my Shell & Hide Top Bar sync + stack detector
+    ├── dockGeometry.js           # Pure dock corner-radius & sizing math (shared w/ prefs)
+    ├── dockResizer.js            # Live separator drag-to-resize & Dhruva slot stabilizer
+    ├── elementRefraction.js      # Tracks notifications, active pill, subpanels, toggles & Dhruva popups
+    ├── companionSync.js          # Blur my Shell, Hide Top Bar & Dhruva sync + stack detector
     └── shaders/
         └── glass_refraction.glsl
 ```
