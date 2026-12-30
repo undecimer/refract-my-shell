@@ -14,7 +14,9 @@ export class FloatingPanel {
         this._monitorsId = 0;
         this._scaleId = 0;
         this._panelYId = 0;
+        this._panelXId = 0;
         this._realignTimerId = 0;
+        this._pendingForceReset = false;
         this._realigning = false;
         this._lastHealMs = 0;
         this._watchersAttached = false;
@@ -162,20 +164,34 @@ export class FloatingPanel {
             return;
         this._watchersAttached = true;
 
+        const snapPanelIfStale = () => {
+            const mon = Main.layoutManager?.primaryMonitor;
+            const pb = Main.layoutManager?.panelBox;
+            if (!mon || !pb)
+                return;
+            pb.remove_all_transitions();
+            if (pb.x !== mon.x || pb.y > mon.y + 1 || Math.abs(pb.width - mon.width) > 2) {
+                pb.set_position(mon.x, mon.y);
+                pb.set_size(mon.width, -1);
+            }
+        };
+
         if (Main.layoutManager) {
             this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
+                snapPanelIfStale();
                 if (this._applied)
                     Main.layoutManager.panelBox.queue_relayout();
-                this._scheduleRealign(250);
+                this._scheduleRealign(350, true);
             });
         }
 
         try {
             const themeCtx = St.ThemeContext.get_for_stage(global.stage);
             this._scaleId = themeCtx.connect('notify::scale-factor', () => {
+                snapPanelIfStale();
                 if (this._applied)
                     Main.layoutManager.panelBox.queue_relayout();
-                this._scheduleRealign(250);
+                this._scheduleRealign(350, true);
             });
         } catch (_e) {
             this._scaleId = 0;
@@ -189,7 +205,14 @@ export class FloatingPanel {
                     return;
                 const mon = Main.layoutManager?.primaryMonitor;
                 if (mon && panelBox.y > mon.y + 1)
-                    this._scheduleRealign(150);
+                    this._scheduleRealign(150, false);
+            });
+            this._panelXId = panelBox.connect('notify::x', () => {
+                if (this._realigning)
+                    return;
+                const mon = Main.layoutManager?.primaryMonitor;
+                if (mon && panelBox.x !== mon.x)
+                    this._scheduleRealign(150, false);
             });
             this._connectBms(panelBox, 'notify::position', () => this._syncBmsOverviewClip());
         }
@@ -233,46 +256,71 @@ export class FloatingPanel {
             }
         }
         this._panelYId = 0;
+
+        if (this._panelXId && Main.layoutManager?.panelBox) {
+            try {
+                Main.layoutManager.panelBox.disconnect(this._panelXId);
+            } catch (_e) {
+                // Already disconnected
+            }
+        }
+        this._panelXId = 0;
+        this._pendingForceReset = false;
         this._watchersAttached = false;
     }
 
-    _scheduleRealign(delayMs = 200) {
+    _scheduleRealign(delayMs = 200, forceHtbReset = false) {
+        this._pendingForceReset = this._pendingForceReset || forceHtbReset;
         if (this._realignTimerId) {
             GLib.source_remove(this._realignTimerId);
             this._realignTimerId = 0;
         }
         this._realignTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
             this._realignTimerId = 0;
-            this._realignPanelBox();
+            const force = this._pendingForceReset;
+            this._pendingForceReset = false;
+            this._realignPanelBox(force);
             return GLib.SOURCE_REMOVE;
         });
     }
 
     /**
-     * Guards against Hide Top Bar caching a stale PanelBox.y after monitor unplug
-     * or display scale changes (e.g. eDP-1 shifting from y=90 back to y=0).
+     * Guards against Hide Top Bar caching a stale PanelBox.y and Meta.Barrier
+     * after monitor unplug or display scale changes (e.g. eDP-1 shifting back to y=0).
+     * Cycles Hide Top Bar synchronously via stateObj so GNOME Shell's async
+     * ExtensionManager rebase never races with PanelBox repositioning.
      */
-    _realignPanelBox() {
+    _realignPanelBox(forceHtbReset = false) {
         if (this._realigning)
-            return;
-        const nowMs = GLib.get_monotonic_time() / 1000;
-        if (nowMs - this._lastHealMs < 1000)
             return;
 
         const mon = Main.layoutManager?.primaryMonitor;
         const panelBox = Main.layoutManager?.panelBox;
-        if (!mon || !panelBox || panelBox.y <= mon.y + 1)
+        if (!mon || !panelBox)
+            return;
+
+        const needsPosFix = panelBox.x !== mon.x
+            || panelBox.y > mon.y + 1
+            || Math.abs(panelBox.width - mon.width) > 2;
+        if (!forceHtbReset && !needsPosFix)
+            return;
+
+        const nowMs = GLib.get_monotonic_time() / 1000;
+        if (!forceHtbReset && nowMs - this._lastHealMs < 1500)
             return;
 
         this._realigning = true;
         this._lastHealMs = nowMs;
-        let htbWasEnabled = false;
+        const htb = Main.extensionManager?.lookup?.(HIDETOPBAR_UUID);
+        const htbObj = (htb && htb.state === 1 /* ACTIVE */
+            && typeof htb.stateObj?.disable === 'function'
+            && typeof htb.stateObj?.enable === 'function')
+            ? htb.stateObj
+            : null;
         try {
-            const htb = Main.extensionManager?.lookup?.(HIDETOPBAR_UUID);
-            htbWasEnabled = Boolean(htb && htb.state === 1 /* ENABLED */);
-            if (htbWasEnabled) {
+            if (htbObj) {
                 try {
-                    Main.extensionManager.disableExtension(HIDETOPBAR_UUID);
+                    htbObj.disable();
                 } catch (_e) {
                     // Non-fatal
                 }
@@ -283,9 +331,9 @@ export class FloatingPanel {
             panelBox.set_size(mon.width, -1);
             panelBox.queue_relayout();
 
-            if (htbWasEnabled) {
+            if (htbObj) {
                 try {
-                    Main.extensionManager.enableExtension(HIDETOPBAR_UUID);
+                    htbObj.enable();
                 } catch (_e) {
                     // Non-fatal
                 }

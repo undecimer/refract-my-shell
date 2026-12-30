@@ -375,9 +375,10 @@ export function applyBlurMyShellTier(tier) {
         if (!schema)
             continue;
         const s = Gio.Settings.new_full(schema, null, null);
-        if (setBoolIfChanged(s, 'blur', blurOn))
-            changed = true;
+        // Set static-blur before blur so eco->quality starts directly in dynamic mode.
         if (setBoolIfChanged(s, 'static-blur', staticBlur))
+            changed = true;
+        if (setBoolIfChanged(s, 'blur', blurOn))
             changed = true;
         if (comp === 'panel' && blurOn && setBoolIfChanged(s, 'unblur-in-overview', false))
             changed = true;

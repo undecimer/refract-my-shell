@@ -106,6 +106,61 @@ export function getDecimStackStatus() {
     }));
 }
 
+/**
+ * Detects whether this machine has a built-in system battery (laptop)
+ * while ignoring peripheral device batteries such as wireless mice/keyboards.
+ */
+export function hasSystemBattery() {
+    try {
+        const res = Gio.DBus.system.call_sync(
+            'org.freedesktop.UPower',
+            '/org/freedesktop/UPower/devices/DisplayDevice',
+            'org.freedesktop.DBus.Properties',
+            'GetAll',
+            new GLib.Variant('(s)', ['org.freedesktop.UPower.Device']),
+            new GLib.VariantType('(a{sv})'),
+            Gio.DBusCallFlags.NONE,
+            1000,
+            null
+        );
+        const props = res.get_child_value(0).deepUnpack();
+        const isPresent = Boolean(props.IsPresent?.unpack?.() ?? props.IsPresent);
+        const isPowerSupply = Boolean(props.PowerSupply?.unpack?.() ?? props.PowerSupply);
+        return isPresent && isPowerSupply;
+    } catch (_e) {
+        // Fall through to sysfs check
+    }
+
+    try {
+        const dir = Gio.File.new_for_path('/sys/class/power_supply');
+        if (!dir.query_exists(null))
+            return false;
+        const en = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        let info;
+        while ((info = en.next_file(null)) !== null) {
+            const base = GLib.build_filenamev(['/sys/class/power_supply', info.get_name()]);
+            const [okType, typeBytes] = GLib.file_get_contents(GLib.build_filenamev([base, 'type']));
+            if (!okType)
+                continue;
+            const type = new TextDecoder().decode(typeBytes).trim();
+            if (type !== 'Battery')
+                continue;
+            const scopePath = GLib.build_filenamev([base, 'scope']);
+            if (GLib.file_test(scopePath, GLib.FileTest.EXISTS)) {
+                const [okScope, scopeBytes] = GLib.file_get_contents(scopePath);
+                if (okScope && new TextDecoder().decode(scopeBytes).trim() === 'Device')
+                    continue;
+            }
+            en.close(null);
+            return true;
+        }
+        en.close(null);
+    } catch (_e) {
+        // Default to desktop quality if indeterminate
+    }
+    return false;
+}
+
 function getExtensionDirs(uuid) {
     return [
         GLib.build_filenamev([GLib.get_home_dir(), '.local', 'share', 'gnome-shell', 'extensions', uuid]),
@@ -288,11 +343,16 @@ export async function installMissingExtension(ext, shellMajor) {
     }
 }
 
-export function applyDecimSettings(rmsSettings, { resolvedTier = 'balanced', isLight = false } = {}) {
+export function applyDecimSettings(
+    rmsSettings,
+    { resolvedTier = null, performanceProfile = null, isLight = false } = {}
+) {
     const applied = [];
+    const targetProfile = performanceProfile || (hasSystemBattery() ? 'auto' : 'quality');
+    const effectiveTier = resolvedTier || resolveEffectiveTier(targetProfile, 'balanced');
 
     // 1. Refract my Shell portable defaults
-    rmsSettings.set_string('performance-profile', 'auto');
+    rmsSettings.set_string('performance-profile', targetProfile);
     rmsSettings.set_boolean('auto-sync-bms-mode', true);
     rmsSettings.set_boolean('floating-panel', true);
     rmsSettings.set_int('panel-margin-top', 5);
@@ -325,7 +385,7 @@ export function applyDecimSettings(rmsSettings, { resolvedTier = 'balanced', isL
     applied.push('Refract my Shell');
 
     // 2. Blur my Shell
-    const bmsRes = syncBlurMyShell(rmsSettings, resolvedTier);
+    const bmsRes = syncBlurMyShell(rmsSettings, effectiveTier);
     const bmsPopup = loadExtensionSchemaSettings(
         'blur-my-shell@aunetx',
         'org.gnome.shell.extensions.blur-my-shell.popup'
@@ -383,8 +443,8 @@ export function applyDecimSettings(rmsSettings, { resolvedTier = 'balanced', isL
         ]) setIfHasKey(dhruvaEntry, k, (s, key, val) => s.set_boolean(key, val), v);
 
         setIfHasKey(dhruvaEntry, 'hover-zoom-factor', (s, key, val) => s.set_double(key, val), 1.2);
-        syncDhruva(rmsSettings, resolvedTier);
-        applyDhruvaTier(resolvedTier, rmsSettings, isLight);
+        syncDhruva(rmsSettings, effectiveTier);
+        applyDhruvaTier(effectiveTier, rmsSettings, isLight);
         applied.push('Dhruva');
     }
 
@@ -510,16 +570,17 @@ export async function installAndApplyDecimPreset(
     }
 
     report('Applying Decim’s Version settings…');
-    const resolvedTier = resolveEffectiveTier('auto', activePowerProfile);
-    applyDecimSettings(rmsSettings, { resolvedTier, isLight });
+    const targetProfile = hasSystemBattery() ? 'auto' : 'quality';
+    const resolvedTier = resolveEffectiveTier(targetProfile, activePowerProfile);
+    applyDecimSettings(rmsSettings, { performanceProfile: targetProfile, resolvedTier, isLight });
 
     const needsRelogin = installedCount > 0;
     const ok = failed.length === 0;
     let message;
     if (ok && needsRelogin) {
-        message = `Installed ${installedCount} extension${installedCount === 1 ? '' : 's'} & applied Decim's Version. Log out and back in once on Wayland to load new extensions.`;
+        message = `Installed ${installedCount} extension${installedCount === 1 ? '' : 's'} & applied Decim's Version (mode: ${targetProfile} → ${resolvedTier}). Log out and back in once on Wayland to load new extensions.`;
     } else if (ok) {
-        message = `Applied Decim's Version preset (${skippedCount}/${status.length} extensions already installed, mode: auto → ${resolvedTier}).`;
+        message = `Applied Decim's Version preset (${skippedCount}/${status.length} extensions already installed, mode: ${targetProfile} → ${resolvedTier}).`;
     } else {
         message = `Applied settings (installed ${installedCount}, failed ${failed.length}): ${failed[0]}`;
     }

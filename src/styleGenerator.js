@@ -843,9 +843,7 @@ StWidget${surfCls} .message-list .message:lower-in-stack {
     box-shadow: 0 1px 3px rgba(0, 0, 0, ${lowerShadow}) !important;
 }
 
-/* Standalone floating notification toast banners */
-${bgCls} .notification-banner,
-${surfCls} .notification-banner,
+/* Standalone floating notification toast banners (fallback without Blur my Shell) */
 .notification-banner {${cardFg}
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -857,11 +855,36 @@ ${surfCls} .notification-banner,
     margin-bottom: 6px !important;
 }
 
-${bgCls} .notification-banner:hover,
-${surfCls} .notification-banner:hover,
 .notification-banner:hover {
     background-gradient-start: ${bannerHoverStart} !important;
     background-gradient-end: ${bannerHoverEnd} !important;
+    border-color: rgba(${borderRgb}, ${borderHover}) !important;
+}
+
+/* Blur my Shell active floating toast banners: let Liquid Glass shine through cleanly */
+StWidget${bgCls} .notification-banner,
+StWidget${surfCls} .notification-banner,
+${bgCls} .notification-banner,
+${surfCls} .notification-banner {${cardFg}${isEco ? `
+    background-color: transparent !important;
+    background-gradient-direction: vertical !important;
+    background-gradient-start: ${bannerStart} !important;
+    background-gradient-end: ${bannerEnd} !important;` : `
+    background-color: transparent !important;
+    background-gradient-direction: none !important;`}
+    border: 1px solid rgba(${borderRgb}, ${borderFront}) !important;
+    border-radius: ${notifR}px !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;
+    margin-bottom: 6px !important;
+}
+
+StWidget${bgCls} .notification-banner:hover,
+StWidget${surfCls} .notification-banner:hover,
+${bgCls} .notification-banner:hover,
+${surfCls} .notification-banner:hover {${isEco ? `
+    background-gradient-start: ${bannerHoverStart} !important;
+    background-gradient-end: ${bannerHoverEnd} !important;` : `
+    background-color: ${isLight ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.08)'} !important;`}
     border-color: rgba(${borderRgb}, ${borderHover}) !important;
 }
 
