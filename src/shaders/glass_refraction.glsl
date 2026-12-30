@@ -1,5 +1,9 @@
 uniform float u_width;
 uniform float u_height;
+uniform float u_fbo_w;
+uniform float u_fbo_h;
+uniform float u_actor_x;
+uniform float u_actor_y;
 uniform float u_radius;
 uniform float u_bezel;
 uniform float u_strength;
@@ -34,9 +38,11 @@ vec4 rms_sample(vec2 logical_uv) {
 }
 
 void main() {
+    vec2 fbo_size = max(vec2(u_fbo_w, u_fbo_h), vec2(1.0));
     vec2 size = max(vec2(u_width, u_height), vec2(1.0));
     vec2 logical_uv = cogl_tex_coord_in[0].st;
-    vec2 px = logical_uv * size;
+    vec2 fbo_px = logical_uv * fbo_size;
+    vec2 px = fbo_px - vec2(u_actor_x, u_actor_y);
     vec2 half_size = size * 0.5;
     vec2 centered = px - half_size;
 
@@ -65,11 +71,11 @@ void main() {
     float bend_curve = pow(edge_t, 2.6);
     vec2 normal = rms_rounded_box_normal(centered, half_size, r);
     vec2 disp_px = -normal * bend_curve * u_strength * min(bezel * 0.35, 6.0);
-    vec2 refr_uv = logical_uv + disp_px / size;
+    vec2 refr_uv = logical_uv + disp_px / fbo_size;
 
     vec4 base;
     if (u_chromatic > 0.001 && edge_t > 0.05) {
-        vec2 chroma_uv = (-normal * bend_curve * u_chromatic * 1.4) / size;
+        vec2 chroma_uv = (-normal * bend_curve * u_chromatic * 1.4) / fbo_size;
         vec4 s_r = rms_sample(refr_uv + chroma_uv);
         vec4 s_g = rms_sample(refr_uv);
         vec4 s_b = rms_sample(refr_uv - chroma_uv);

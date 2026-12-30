@@ -74,8 +74,8 @@ function getGlassSnippet() {
 }
 
 const UNIFORM_NAMES = [
-    'u_width', 'u_height', 'u_radius', 'u_bezel',
-    'u_strength', 'u_rim_width', 'u_specular', 'u_chromatic',
+    'u_width', 'u_height', 'u_fbo_w', 'u_fbo_h', 'u_actor_x', 'u_actor_y',
+    'u_radius', 'u_bezel', 'u_strength', 'u_rim_width', 'u_specular', 'u_chromatic',
     'u_tex_scale_x', 'u_tex_scale_y', 'u_tex_max_x', 'u_tex_max_y',
 ];
 
@@ -96,6 +96,7 @@ export const GlassRefractionEffect = GObject.registerClass({
         this._target = null;
         this._failed = false;
         this._cachedRadius = null;
+        this._cachedShadowPad = null;
         this._mappedId = 0;
         this._visibleId = 0;
         this._styleChangedId = 0;
@@ -107,7 +108,46 @@ export const GlassRefractionEffect = GObject.registerClass({
     updateParams(params) {
         Object.assign(this._params, params);
         this._cachedRadius = null;
+        this._cachedShadowPad = null;
         this.queue_repaint();
+    }
+
+    _readShadowPadding(actor) {
+        if (this._cachedShadowPad !== null)
+            return this._cachedShadowPad;
+
+        const pad = { left: 0, right: 0, top: 0, bottom: 0 };
+        try {
+            let shadow = actor instanceof St.Widget
+                ? actor.get_theme_node?.()?.get_box_shadow?.()
+                : null;
+            if (!shadow && typeof actor?.get_children === 'function') {
+                for (const child of actor.get_children()) {
+                    if (child?.visible && child instanceof St.Widget) {
+                        const childShadow = child.get_theme_node?.()?.get_box_shadow?.();
+                        if (childShadow && !childShadow.inset) {
+                            shadow = childShadow;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (shadow && !shadow.inset) {
+                const blur = Math.max(0, shadow.blur || 0);
+                const spread = Math.max(0, shadow.spread || 0);
+                const xoff = shadow.xoffset || 0;
+                const yoff = shadow.yoffset || 0;
+                const margin = Math.ceil(blur * 1.5 + spread) + 4;
+                pad.left = Math.min(64, Math.max(0, margin - Math.floor(xoff)));
+                pad.right = Math.min(64, Math.max(0, margin + Math.ceil(xoff)));
+                pad.top = Math.min(64, Math.max(0, margin - Math.floor(yoff)));
+                pad.bottom = Math.min(64, Math.max(0, margin + Math.ceil(yoff)));
+            }
+        } catch (_e) {
+            // Fall back to zero padding
+        }
+        this._cachedShadowPad = pad;
+        return pad;
     }
 
     _readActorRadius(actor, themeScale) {
@@ -235,7 +275,15 @@ export const GlassRefractionEffect = GObject.registerClass({
 
             const resourceScale = Math.max(actor.get_resource_scale?.() ?? 1, 1);
             const themeScale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-            const t = this._ensureTarget(context, x, y, width, height, resourceScale);
+            const pad = actor.has_clip
+                ? { left: 0, right: 0, top: 0, bottom: 0 }
+                : this._readShadowPadding(actor);
+            const fboX = x - pad.left;
+            const fboY = y - pad.top;
+            const fboW = width + pad.left + pad.right;
+            const fboH = height + pad.top + pad.bottom;
+
+            const t = this._ensureTarget(context, fboX, fboY, fboW, fboH, resourceScale);
             if (!t) {
                 node.add_child(new Clutter.ActorNode(actor, -1));
                 return;
@@ -245,6 +293,10 @@ export const GlassRefractionEffect = GObject.registerClass({
             const p = this._params;
             this._setUniform(t, 'u_width', width);
             this._setUniform(t, 'u_height', height);
+            this._setUniform(t, 'u_fbo_w', fboW);
+            this._setUniform(t, 'u_fbo_h', fboH);
+            this._setUniform(t, 'u_actor_x', x - fboX);
+            this._setUniform(t, 'u_actor_y', y - fboY);
             this._setUniform(t, 'u_radius', radius);
             this._setUniform(t, 'u_bezel', p.bezel * themeScale);
             this._setUniform(t, 'u_strength', p.strength);
@@ -269,7 +321,7 @@ export const GlassRefractionEffect = GObject.registerClass({
             const output = new Clutter.PipelineNode(t.pipeline);
             output.set_name('RmsGlass output');
             const box = getReusableBox();
-            box.init(x, y, x + width, y + height);
+            box.init(fboX, fboY, fboX + fboW, fboY + fboH);
             output.add_rectangle(box);
             node.add_child(output);
         } catch (e) {
@@ -308,6 +360,7 @@ export const GlassRefractionEffect = GObject.registerClass({
         this._styleChangedId = 0;
         this._watchedActor = null;
         this._cachedRadius = null;
+        this._cachedShadowPad = null;
         this._scaleChangedId = 0;
         this._themeContext = null;
         this.releaseTargets();
@@ -326,10 +379,12 @@ export const GlassRefractionEffect = GObject.registerClass({
             });
             this._styleChangedId = actor.connect('style-changed', () => {
                 this._cachedRadius = null;
+                this._cachedShadowPad = null;
             });
             this._themeContext = St.ThemeContext.get_for_stage(global.stage);
             this._scaleChangedId = this._themeContext.connect('notify::scale-factor', () => {
                 this._cachedRadius = null;
+                this._cachedShadowPad = null;
                 this.releaseTargets();
                 this.queue_repaint();
             });
