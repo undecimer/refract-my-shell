@@ -43,8 +43,21 @@ function getActivePowerProfile() {
     return 'balanced';
 }
 
+function makeGroup(title = null, description = null) {
+    const props = {};
+    if (title)
+        props.title = GLib.markup_escape_text(title, -1);
+    if (description)
+        props.description = GLib.markup_escape_text(description, -1);
+    return new Adw.PreferencesGroup(props);
+}
+
+function showToast(window, message) {
+    window.add_toast(new Adw.Toast({ title: String(message), use_markup: false }));
+}
+
 function addSwitchRow(group, settings, key, title, subtitle = null) {
-    const row = new Adw.SwitchRow({ title });
+    const row = new Adw.SwitchRow({ title, use_markup: false });
     if (subtitle)
         row.set_subtitle(subtitle);
     settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
@@ -63,6 +76,7 @@ function addSpinRow(group, settings, key, title, min, max, step, digits = 0, sub
         title,
         adjustment,
         digits,
+        use_markup: false,
     });
     if (subtitle)
         row.set_subtitle(subtitle);
@@ -94,10 +108,10 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             icon_name: 'preferences-desktop-display-symbolic',
         });
 
-        const layoutGroup = new Adw.PreferencesGroup({
-            title: 'Floating Pill Geometry',
-            description: 'Detach the GNOME top bar from the screen edges to match your dock.',
-        });
+        const layoutGroup = makeGroup(
+            'Floating Pill Geometry',
+            'Detach the GNOME top bar from the screen edges to match your dock.'
+        );
         addSwitchRow(layoutGroup, settings, 'floating-panel', 'Floating top bar');
         addSpinRow(layoutGroup, settings, 'panel-margin-top', 'Top margin (px)', 0, 24, 1);
         addSpinRow(layoutGroup, settings, 'panel-margin-sides', 'Side margins (px)', 0, 32, 1);
@@ -105,9 +119,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         addSpinRow(layoutGroup, settings, 'panel-corner-radius', 'Corner radius (px)', 0, 24, 1);
         topBarPage.add(layoutGroup);
 
-        const barStyleGroup = new Adw.PreferencesGroup({
-            title: 'Bar & Compatibility',
-        });
+        const barStyleGroup = makeGroup('Bar & Compatibility');
         addSpinRow(barStyleGroup, settings, 'panel-border-opacity', 'Hairline border opacity', 0.0, 0.25, 0.01, 2);
         addSpinRow(barStyleGroup, settings, 'panel-highlight-opacity', 'Active pill highlight opacity', 0.02, 0.35, 0.01, 2);
         addSwitchRow(
@@ -154,10 +166,10 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             icon_name: 'applications-graphics-symbolic',
         });
 
-        const neuGroup = new Adw.PreferencesGroup({
-            title: 'Physical Glass-Neumorphism',
-            description: 'Recessed wells for OFF toggles and raised backlit accent keys for ON toggles.',
-        });
+        const neuGroup = makeGroup(
+            'Physical Glass-Neumorphism',
+            'Recessed wells for OFF toggles and raised backlit accent keys for ON toggles.'
+        );
         addSwitchRow(neuGroup, settings, 'glass-controls', 'Style Quick Settings & popups');
         addSpinRow(neuGroup, settings, 'neumorphic-depth', 'Recessed well depth', 0.0, 0.6, 0.02, 2);
         addSpinRow(neuGroup, settings, 'accent-opacity', 'Active accent translucency', 0.25, 0.95, 0.02, 2);
@@ -171,9 +183,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         );
         controlsPage.add(neuGroup);
 
-        const notifGroup = new Adw.PreferencesGroup({
-            title: 'Notifications & Extensions',
-        });
+        const notifGroup = makeGroup('Notifications & Extensions');
         addSwitchRow(
             notifGroup,
             settings,
@@ -217,10 +227,10 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             icon_name: 'weather-clear-night-symbolic',
         });
 
-        const perfGroup = new Adw.PreferencesGroup({
-            title: 'Performance & Power',
-            description: 'Auto-follow GNOME Power Mode (Performance / Balanced / Power Saver) or lock a specific tier.',
-        });
+        const perfGroup = makeGroup(
+            'Performance & Power',
+            'Auto-follow GNOME Power Mode (Performance / Balanced / Power Saver) or lock a specific tier.'
+        );
         const profileValues = ['auto', 'quality', 'balanced', 'eco'];
         const profileModel = Gtk.StringList.new([
             'Auto (Follow GNOME Power Mode)',
@@ -232,6 +242,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             title: 'Performance mode',
             subtitle: 'Auto: Performance = Real-Time Glass, Balanced = Static Blur, Power Saver = Opaque Eco. Or force any mode manually.',
             model: profileModel,
+            use_markup: false,
         });
         const curProfile = settings.get_string('performance-profile');
         profileRow.set_selected(Math.max(0, profileValues.indexOf(curProfile)));
@@ -250,10 +261,10 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         );
         refrPage.add(perfGroup);
 
-        const refrGroup = new Adw.PreferencesGroup({
-            title: 'Per-Element GLSL Optical Refraction',
-            description: 'Applies a subtle rounded-SDF edge bend and hairline specular rim without warping inner text.',
-        });
+        const refrGroup = makeGroup(
+            'Per-Element GLSL Optical Refraction',
+            'Applies a subtle rounded-SDF edge bend and hairline specular rim without warping inner text.'
+        );
         addSwitchRow(refrGroup, settings, 'refraction-enabled', 'Enable GLSL refraction');
         addSwitchRow(refrGroup, settings, 'refract-notifications', 'Refract notification cards');
         addSwitchRow(refrGroup, settings, 'refract-panel-active', 'Refract active top bar pill');
@@ -311,16 +322,17 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         const dhruvaInstalled = isDhruvaInstalled();
         const anySyncable = bmsInstalled || htbInstalled || dhruvaInstalled;
 
-        const syncGroup = new Adw.PreferencesGroup({
-            title: '1-Click Stack Sync',
-            description: 'Apply calibrated Liquid Glass pipelines, Dhruva blur, and intellihide defaults to detected companions.',
-        });
+        const syncGroup = makeGroup(
+            '1-Click Stack Sync',
+            'Apply calibrated Liquid Glass pipelines, Dhruva blur, and intellihide defaults to detected companions.'
+        );
 
         const syncAllRow = new Adw.ActionRow({
             title: 'Sync All Detected Companions',
             subtitle: anySyncable
                 ? 'Configures Blur my Shell, Hide Top Bar, and Dhruva in a single step.'
                 : 'Install Blur my Shell, Hide Top Bar, or Dhruva to enable automatic sync.',
+            use_markup: false,
         });
         const syncAllBtn = new Gtk.Button({
             label: 'Sync All',
@@ -332,7 +344,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
             const scaleFactor = window.get_scale_factor?.() || 1;
             const result = syncAllCompanions(settings, tier, scaleFactor);
-            window.add_toast(new Adw.Toast({ title: result.message }));
+            showToast(window, result.message);
         });
         syncAllRow.add_suffix(syncAllBtn);
         syncAllRow.set_activatable_widget(syncAllBtn);
@@ -341,8 +353,9 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         const bmsRow = new Adw.ActionRow({
             title: 'Sync Blur my Shell Pipelines',
             subtitle: bmsInstalled
-                ? 'Installs Liquid Glass (Dark) & (Dark Panel) pipelines, matches blur mode, and disables popup submenu double-rim.'
+                ? 'Installs Liquid Glass (Dark & Light) pipelines, matches blur mode, and disables popup submenu double-rim.'
                 : 'Blur my Shell (blur-my-shell@aunetx) was not detected.',
+            use_markup: false,
         });
         const bmsBtn = new Gtk.Button({
             label: 'Sync',
@@ -352,7 +365,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         bmsBtn.connect('clicked', () => {
             const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
             const result = syncBlurMyShell(settings, tier);
-            window.add_toast(new Adw.Toast({ title: result.message }));
+            showToast(window, result.message);
         });
         bmsRow.add_suffix(bmsBtn);
         bmsRow.set_activatable_widget(bmsBtn);
@@ -363,6 +376,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             subtitle: htbInstalled
                 ? 'Auto-hides the floating top bar when a window is maximized and reveals it on hover or overview.'
                 : 'Hide Top Bar (hidetopbar@mathieu.bidon.ca) was not detected.',
+            use_markup: false,
         });
         const htbBtn = new Gtk.Button({
             label: 'Sync',
@@ -371,7 +385,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         });
         htbBtn.connect('clicked', () => {
             const result = syncHideTopBar();
-            window.add_toast(new Adw.Toast({ title: result.message }));
+            showToast(window, result.message);
         });
         htbRow.add_suffix(htbBtn);
         htbRow.set_activatable_widget(htbBtn);
@@ -382,6 +396,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             subtitle: dhruvaInstalled
                 ? 'Calibrates Dhruva blur, unified hairline border, concentric radius, and power-mode tier.'
                 : 'Dhruva (dhruva@narkagni) was not detected.',
+            use_markup: false,
         });
         const dhruvaBtn = new Gtk.Button({
             label: 'Sync',
@@ -392,7 +407,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
             const scaleFactor = window.get_scale_factor?.() || 1;
             const result = syncDhruva(settings, tier, scaleFactor);
-            window.add_toast(new Adw.Toast({ title: result.message }));
+            showToast(window, result.message);
         });
         dhruvaRow.add_suffix(dhruvaBtn);
         dhruvaRow.set_activatable_widget(dhruvaBtn);
@@ -400,15 +415,16 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
 
         stackPage.add(syncGroup);
 
-        const extGroup = new Adw.PreferencesGroup({
-            title: 'Recommended Companion Extensions',
-            description: 'Refract my Shell works gracefully alone, or pairs with these extensions for the complete desktop look.',
-        });
+        const extGroup = makeGroup(
+            'Recommended Companion Extensions',
+            'Refract my Shell works gracefully alone, or pairs with these extensions for the complete desktop look.'
+        );
 
         for (const ext of getCompanionStatus()) {
             const row = new Adw.ActionRow({
                 title: ext.name,
                 subtitle: ext.role,
+                use_markup: false,
             });
             const badge = new Gtk.Label({
                 label: ext.installed ? 'Installed' : 'Not installed',

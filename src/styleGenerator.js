@@ -37,24 +37,76 @@ export function buildCss(cfg) {
     const accentActiveEnd = clamp(accentTransparentizeStart, 0.05, 0.75);
     const accentGlowAlpha = clamp(1 - (accentAlpha * 0.38), 0.55, 0.90);
 
+    const isLight = Boolean(cfg.isLight);
     const notifGlass = clamp(cfg.notificationGlassStrength, 0.04, 0.30);
     const panelBorder = clamp(cfg.panelBorderOpacity, 0, 0.25);
     const panelHi = clamp(cfg.panelHighlightOpacity, 0.02, 0.35);
     const panelBgAlpha = clamp(cfg.panelBackgroundOpacity ?? 0.92, 0.0, 1.0);
+    const panelBgRgb = isLight ? '246, 246, 250' : '24, 24, 28';
+    const panelBorderRgba = isLight
+        ? `rgba(0, 0, 0, ${fmt(clamp(panelBorder * 0.85, 0, 0.22))})`
+        : `rgba(255, 255, 255, ${fmt(panelBorder)})`;
+    const panelShadowAlpha = isLight ? clamp(shadow * 0.65, 0, 0.30) : clamp(shadow + 0.02, 0, 0.45);
     const panelBgRule = cfg.panelFallbackBackground !== false
-        ? `\n    background-color: rgba(24, 24, 28, ${fmt(panelBgAlpha)}) !important;`
+        ? `\n    background-color: rgba(${panelBgRgb}, ${fmt(panelBgAlpha)}) !important;`
         : '';
+
+    const hiStart = isLight
+        ? `rgba(0, 0, 0, ${fmt(panelHi * 0.72)})`
+        : `rgba(255, 255, 255, ${fmt(panelHi)})`;
+    const hiEnd = isLight
+        ? `rgba(0, 0, 0, ${fmt(panelHi * 0.28)})`
+        : `rgba(255, 255, 255, ${fmt(panelHi * 0.30)})`;
+    const hiHoverStart = isLight
+        ? `rgba(0, 0, 0, ${fmt(panelHi * 0.50)})`
+        : `rgba(255, 255, 255, ${fmt(panelHi * 0.70)})`;
+    const hiHoverEnd = isLight
+        ? `rgba(0, 0, 0, ${fmt(panelHi * 0.20)})`
+        : `rgba(255, 255, 255, ${fmt(panelHi * 0.22)})`;
+    const hiInset = isLight
+        ? 'rgba(255, 255, 255, 0.55)'
+        : `rgba(255, 255, 255, ${fmt(clamp(panelHi * 1.08, 0, 0.35))})`;
+    const hiHoverInset = isLight
+        ? 'rgba(255, 255, 255, 0.45)'
+        : `rgba(255, 255, 255, ${fmt(panelHi * 0.62)})`;
 
     if (cfg.floatingPanel) {
         const panelR = Math.max(0, Math.round(cfg.panelCornerRadius));
         const btnR = computePanelButtonRadius(panelR);
+        const lightPanelTextCss = isLight ? `
+
+#panel.${STYLE_CLASS_FLOATING} .panel-button,
+#panel.${STYLE_CLASS_FLOATING}:overview .panel-button,
+#panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display,
+#panel.${STYLE_CLASS_FLOATING}:overview .panel-button.clock-display,
+#panel.${STYLE_CLASS_FLOATING} .panel-button .clock,
+#panel.${STYLE_CLASS_FLOATING}:overview .panel-button .clock,
+#panel.${STYLE_CLASS_FLOATING} .panel-button .system-status-icon,
+#panel.${STYLE_CLASS_FLOATING}:overview .panel-button .system-status-icon {
+    color: #222226 !important;
+    text-shadow: none !important;
+    icon-shadow: none !important;
+}
+
+#panel.${STYLE_CLASS_FLOATING} .panel-button#panelActivities .workspace-dot,
+#panel.${STYLE_CLASS_FLOATING}:overview .panel-button#panelActivities .workspace-dot {
+    background-color: #222226 !important;
+}
+
+#panel.${STYLE_CLASS_FLOATING} .panel-button.screen-recording-indicator,
+#panel.${STYLE_CLASS_FLOATING}:overview .panel-button.screen-recording-indicator,
+#panel.${STYLE_CLASS_FLOATING} .panel-button.screen-sharing-indicator,
+#panel.${STYLE_CLASS_FLOATING}:overview .panel-button.screen-sharing-indicator {
+    color: #ffffff !important;
+}` : '';
         sections.push(`/* === Floating Top Bar Pill (Parent Frame) === */
 #panel.${STYLE_CLASS_FLOATING} {
     margin: ${cfg.panelMarginTop}px ${cfg.panelMarginSides}px ${cfg.panelMarginBottom}px ${cfg.panelMarginSides}px !important;
     padding: 0 !important;
     border-radius: ${panelR}px !important;${panelBgRule}
-    border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
-    box-shadow: 0 1px 5px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.02, 0, 0.45))}) !important;
+    border: 1px solid ${panelBorderRgba} !important;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, ${fmt(panelShadowAlpha)}) !important;
+    transition-duration: 0ms !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING}.transparent-panel {
@@ -62,18 +114,17 @@ export function buildCss(cfg) {
     padding: 0 !important;
     border-radius: ${panelR}px !important;
     background-color: transparent !important;
-    border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
-    box-shadow: 0 1px 5px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.02, 0, 0.45))}) !important;
+    border: 1px solid ${panelBorderRgba} !important;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, ${fmt(panelShadowAlpha)}) !important;
+    transition-duration: 0ms !important;
 }
 
-#panel.${STYLE_CLASS_FLOATING}:overview,
-#panel.${STYLE_CLASS_FLOATING}.transparent-panel:overview,
 #panel.${STYLE_CLASS_FLOATING}.unlock-screen,
 #panel.${STYLE_CLASS_FLOATING}.login-screen {
     background-color: transparent !important;
     border-color: transparent !important;
     box-shadow: none !important;
-}
+}${lightPanelTextCss}
 
 /* Symmetric outer horizontal inset (#panel ignores padding in Panel.vfunc_allocate) */
 #panel.${STYLE_CLASS_FLOATING} #panelLeft {
@@ -95,9 +146,9 @@ export function buildCss(cfg) {
 #panel.${STYLE_CLASS_FLOATING} .panel-button:hover {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, ${fmt(panelHi * 0.70)}) !important;
-    background-gradient-end: rgba(255, 255, 255, ${fmt(panelHi * 0.22)}) !important;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, ${fmt(panelHi * 0.62)}) !important;
+    background-gradient-start: ${hiHoverStart} !important;
+    background-gradient-end: ${hiHoverEnd} !important;
+    box-shadow: inset 0 1px 1px ${hiHoverInset} !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING} .panel-button:active,
@@ -106,9 +157,9 @@ export function buildCss(cfg) {
 #panel.${STYLE_CLASS_FLOATING} .panel-button:focus {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, ${fmt(panelHi)}) !important;
-    background-gradient-end: rgba(255, 255, 255, ${fmt(panelHi * 0.30)}) !important;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, ${fmt(clamp(panelHi * 1.08, 0, 0.35))}) !important;
+    background-gradient-start: ${hiStart} !important;
+    background-gradient-end: ${hiEnd} !important;
+    box-shadow: inset 0 1px 1px ${hiInset} !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display .clock,
@@ -143,14 +194,18 @@ export function buildCss(cfg) {
         if (cfg.styleDockFallback !== false && cfg.panelFallbackBackground !== false) {
             const dockRadius = Math.max(cfg.panelCornerRadius + 2, 18);
             const hoverRadius = Math.max(8, cfg.panelCornerRadius - 4);
-            sections.push(`/* === Standalone Smoked-Glass Dock (Matches Floating Top Bar) === */
+            const dockSepColor = isLight
+                ? `rgba(0, 0, 0, ${fmt(clamp(panelBorder + 0.02, 0.06, 0.22))})`
+                : `rgba(255, 255, 255, ${fmt(clamp(panelBorder + 0.04, 0.06, 0.25))})`;
+            const dockShadowAlpha = isLight ? clamp(shadow * 0.72, 0, 0.30) : clamp(shadow + 0.06, 0, 0.45);
+            sections.push(`/* === Standalone Smoked/Frosted-Glass Dock (Matches Floating Top Bar) === */
 #dashtodockContainer #dash .dash-background,
 #dashtodockContainer.dashtodock #dash .dash-background,
 #dash .dash-background {
-    background-color: rgba(24, 24, 28, ${fmt(panelBgAlpha)}) !important;
-    border: 1px solid rgba(255, 255, 255, ${fmt(panelBorder)}) !important;
+    background-color: rgba(${panelBgRgb}, ${fmt(panelBgAlpha)}) !important;
+    border: 1px solid ${panelBorderRgba} !important;
     border-radius: ${dockRadius}px !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.06, 0, 0.45))}) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, ${fmt(dockShadowAlpha)}) !important;
 }
 
 #dashtodockContainer.extended #dash .dash-background,
@@ -175,7 +230,7 @@ export function buildCss(cfg) {
 
 #dashtodockContainer #dash .dash-separator,
 #dash .dash-separator {
-    background-color: rgba(255, 255, 255, ${fmt(clamp(panelBorder + 0.04, 0.06, 0.25))}) !important;
+    background-color: ${dockSepColor} !important;
 }
 
 #dashtodockContainer .dash-item-container .app-well-app:hover .overview-icon,
@@ -184,137 +239,178 @@ export function buildCss(cfg) {
 #dash .dash-item-container .show-apps:hover .overview-icon {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, ${fmt(panelHi * 0.70)}) !important;
-    background-gradient-end: rgba(255, 255, 255, ${fmt(panelHi * 0.22)}) !important;
+    background-gradient-start: ${hiHoverStart} !important;
+    background-gradient-end: ${hiHoverEnd} !important;
     border-radius: ${hoverRadius}px;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, ${fmt(panelHi * 0.62)}) !important;
+    box-shadow: inset 0 1px 1px ${hiHoverInset} !important;
 }`);
         }
     }
 
     if (cfg.glassControls) {
+        const bgCls = isLight ? '.bms-popup-background-light' : '.bms-popup-background-dark';
+        const surfCls = isLight ? '.bms-popup-surface-light' : '.bms-popup-surface-dark';
         const astraSel = cfg.styleAstraMonitor
-            ? `,\n.bms-popup-background-dark .astra-monitor-menu-button-box > StButton,\n.astra-monitor-menu-button-box > StButton`
+            ? `,\n${bgCls} .astra-monitor-menu-button-box > StButton,\n${surfCls} .astra-monitor-menu-button-box > StButton,\n.astra-monitor-menu-button-box > StButton`
             : '';
         const astraHoverSel = cfg.styleAstraMonitor
-            ? `,\n.bms-popup-background-dark .astra-monitor-menu-button-box > StButton:hover,\n.astra-monitor-menu-button-box > StButton:hover`
+            ? `,\n${bgCls} .astra-monitor-menu-button-box > StButton:hover,\n${surfCls} .astra-monitor-menu-button-box > StButton:hover,\n.astra-monitor-menu-button-box > StButton:hover`
             : '';
         const astraActiveSel = cfg.styleAstraMonitor
-            ? `,\n.bms-popup-background-dark .astra-monitor-menu-button-box > StButton:active,\n.astra-monitor-menu-button-box > StButton:active`
+            ? `,\n${bgCls} .astra-monitor-menu-button-box > StButton:active,\n${surfCls} .astra-monitor-menu-button-box > StButton:active,\n.astra-monitor-menu-button-box > StButton:active`
             : '';
 
+        const btnFg = isLight ? 'rgba(24, 24, 28, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+        const btnFgHover = isLight ? 'rgba(18, 18, 22, 0.96)' : 'rgba(255, 255, 255, 0.95)';
+        const toggleOffFg = isLight ? 'rgba(24, 24, 28, 0.86)' : 'rgba(255, 255, 255, 0.86)';
+        const btnBgStart = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.10)';
+        const btnBgEnd = isLight ? 'rgba(255, 255, 255, 0.44)' : 'rgba(255, 255, 255, 0.035)';
+        const btnBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.045)';
+        const btnShadow = isLight ? fmt(clamp(shadow * 0.55, 0, 0.24)) : fmt(shadow);
+        const btnHoverStart = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 255, 255, 0.15)';
+        const btnHoverEnd = isLight ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.06)';
+        const btnHoverBorder = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(255, 255, 255, 0.07)';
+        const btnActiveStart = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(0, 0, 0, 0.12)';
+        const btnActiveEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.06)';
+        const btnActiveInset = isLight ? fmt(clamp(depth * 0.50, 0, 0.28)) : fmt(clamp(depth + 0.04, 0, 0.65));
+
+        const offStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.24, 0, 0.18))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.55, 0, 0.4))})`;
+        const offEnd = isLight ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.04)';
+        const offBorder = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.035)';
+        const offInset = isLight ? fmt(clamp(depth * 0.40, 0, 0.22)) : fmt(depth);
+        const offHoverStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.16, 0, 0.14))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.28, 0, 0.25))})`;
+        const offHoverEnd = isLight ? 'rgba(255, 255, 255, 0.48)' : 'rgba(255, 255, 255, 0.08)';
+        const offHoverBorder = isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.06)';
+        const offActiveStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.36, 0, 0.24))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.75, 0, 0.5))})`;
+        const offActiveEnd = isLight ? 'rgba(255, 255, 255, 0.26)' : 'rgba(255, 255, 255, 0.03)';
+
+        const menuOffStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.18, 0, 0.15))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.42, 0, 0.35))})`;
+        const menuOffEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.05)';
+        const menuOffLeft = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.055)';
+        const menuOffHoverStart = isLight ? 'rgba(0, 0, 0, 0.04)' : 'rgba(0, 0, 0, 0.05)';
+        const menuOffHoverEnd = isLight ? 'rgba(255, 255, 255, 0.56)' : 'rgba(255, 255, 255, 0.09)';
+        const menuOffHoverLeft = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.085)';
+
+        const sliderBg = isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(0, 0, 0, 0.22)';
+        const itemHoverStart = isLight ? 'rgba(0, 0, 0, 0.065)' : 'rgba(255, 255, 255, 0.10)';
+        const itemHoverEnd = isLight ? 'rgba(0, 0, 0, 0.025)' : 'rgba(255, 255, 255, 0.035)';
+        const itemActiveStart = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.14)';
+        const itemActiveEnd = isLight ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.05)';
+        const itemActiveInset = isLight ? '0.14' : '0.28';
+        const sepColor = isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.07)';
+
         sections.push(`/* === Physical Liquid Neumorphism: Momentary Round Buttons === */
-.bms-popup-background-dark .quick-settings .icon-button,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .button,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .icon-button,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item,
+${bgCls} .quick-settings .icon-button,
+${bgCls} .quick-settings .quick-settings-system-item .button,
+${bgCls} .quick-settings .quick-settings-system-item .icon-button,
+${bgCls} .quick-settings .quick-settings-system-item .power-item,
 .quick-settings .icon-button,
 .quick-settings .quick-settings-system-item .button,
 .quick-settings .quick-settings-system-item .icon-button,
 .quick-settings .quick-settings-system-item .power-item${astraSel} {
-    color: rgba(255, 255, 255, 0.92) !important;
+    color: ${btnFg} !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, 0.10) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.035) !important;
-    border: 1px solid rgba(255, 255, 255, 0.045) !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, ${fmt(shadow)}) !important;
+    background-gradient-start: ${btnBgStart} !important;
+    background-gradient-end: ${btnBgEnd} !important;
+    border: 1px solid ${btnBorder} !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, ${btnShadow}) !important;
     transition-duration: 140ms;
 }
 
-.bms-popup-background-dark .quick-settings .icon-button:hover,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .button:hover,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .icon-button:hover,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item:hover,
+${bgCls} .quick-settings .icon-button:hover,
+${bgCls} .quick-settings .quick-settings-system-item .button:hover,
+${bgCls} .quick-settings .quick-settings-system-item .icon-button:hover,
+${bgCls} .quick-settings .quick-settings-system-item .power-item:hover,
 .quick-settings .icon-button:hover,
 .quick-settings .quick-settings-system-item .button:hover,
 .quick-settings .quick-settings-system-item .icon-button:hover,
 .quick-settings .quick-settings-system-item .power-item:hover${astraHoverSel} {
-    background-gradient-start: rgba(255, 255, 255, 0.15) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.06) !important;
-    border-color: rgba(255, 255, 255, 0.07) !important;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.04, 0, 0.5))}) !important;
+    background-gradient-start: ${btnHoverStart} !important;
+    background-gradient-end: ${btnHoverEnd} !important;
+    border-color: ${btnHoverBorder} !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, ${fmt(clamp(Number(btnShadow) + 0.04, 0, 0.5))}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .icon-button:active,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .button:active,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .icon-button:active,
-.bms-popup-background-dark .quick-settings .quick-settings-system-item .power-item:active,
+${bgCls} .quick-settings .icon-button:active,
+${bgCls} .quick-settings .quick-settings-system-item .button:active,
+${bgCls} .quick-settings .quick-settings-system-item .icon-button:active,
+${bgCls} .quick-settings .quick-settings-system-item .power-item:active,
 .quick-settings .icon-button:active,
 .quick-settings .quick-settings-system-item .button:active,
 .quick-settings .quick-settings-system-item .icon-button:active,
 .quick-settings .quick-settings-system-item .power-item:active${astraActiveSel} {
-    background-gradient-start: rgba(0, 0, 0, 0.12) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.06) !important;
-    border-color: rgba(255, 255, 255, 0.035) !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(depth + 0.04, 0, 0.65))}) !important;
+    background-gradient-start: ${btnActiveStart} !important;
+    background-gradient-end: ${btnActiveEnd} !important;
+    border-color: ${btnBorder} !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${btnActiveInset}) !important;
 }
 
 /* === OFF Toggles: Recessed Glass Wells === */
-.bms-popup-background-dark .quick-settings .quick-toggle,
+${bgCls} .quick-settings .quick-toggle,
 .quick-settings .quick-toggle {
-    color: rgba(255, 255, 255, 0.86) !important;
+    color: ${toggleOffFg} !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.55, 0, 0.4))}) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.04) !important;
-    border: 1px solid rgba(255, 255, 255, 0.035) !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(depth)}) !important;
+    background-gradient-start: ${offStart} !important;
+    background-gradient-end: ${offEnd} !important;
+    border: 1px solid ${offBorder} !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${offInset}) !important;
     transition-duration: 140ms;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle:hover,
+${bgCls} .quick-settings .quick-toggle:hover,
 .quick-settings .quick-toggle:hover {
-    color: rgba(255, 255, 255, 0.95) !important;
-    background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.28, 0, 0.25))}) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.08) !important;
-    border-color: rgba(255, 255, 255, 0.06) !important;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(depth * 0.75, 0, 0.5))}) !important;
+    color: ${btnFgHover} !important;
+    background-gradient-start: ${offHoverStart} !important;
+    background-gradient-end: ${offHoverEnd} !important;
+    border-color: ${offHoverBorder} !important;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) * 0.75, 0, 0.5))}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle:active,
+${bgCls} .quick-settings .quick-toggle:active,
 .quick-settings .quick-toggle:active {
-    background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.75, 0, 0.5))}) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.03) !important;
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(depth + 0.08, 0, 0.65))}) !important;
+    background-gradient-start: ${offActiveStart} !important;
+    background-gradient-end: ${offActiveEnd} !important;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) + 0.06, 0, 0.65))}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle,
 .quick-settings .quick-toggle-has-menu .quick-toggle {
     border-right: none !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button,
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button {
-    color: rgba(255, 255, 255, 0.86) !important;
+    color: ${toggleOffFg} !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.42, 0, 0.35))}) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.05) !important;
-    border: 1px solid rgba(255, 255, 255, 0.035) !important;
-    border-left: 1px solid rgba(255, 255, 255, 0.055) !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(depth * 0.92, 0, 0.6))}) !important;
+    background-gradient-start: ${menuOffStart} !important;
+    background-gradient-end: ${menuOffEnd} !important;
+    border: 1px solid ${offBorder} !important;
+    border-left: 1px solid ${menuOffLeft} !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) * 0.92, 0, 0.6))}) !important;
     transition-duration: 140ms;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover,
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover {
-    background-gradient-start: rgba(0, 0, 0, 0.05) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.09) !important;
-    border-color: rgba(255, 255, 255, 0.06) !important;
-    border-left-color: rgba(255, 255, 255, 0.085) !important;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(depth * 0.7, 0, 0.45))}) !important;
+    background-gradient-start: ${menuOffHoverStart} !important;
+    background-gradient-end: ${menuOffHoverEnd} !important;
+    border-color: ${offHoverBorder} !important;
+    border-left-color: ${menuOffHoverLeft} !important;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) * 0.7, 0, 0.45))}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active,
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active {
-    background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.7, 0, 0.5))}) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.03) !important;
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(depth + 0.08, 0, 0.65))}) !important;
+    background-gradient-start: ${offActiveStart} !important;
+    background-gradient-end: ${offActiveEnd} !important;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) + 0.06, 0, 0.65))}) !important;
 }
 
 /* === ON Toggles: Raised Backlit Translucent Accent Glass Keys === */
-.bms-popup-background-dark .quick-settings .quick-toggle:checked,
+${bgCls} .quick-settings .quick-toggle:checked,
 .quick-settings .quick-toggle:checked {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
@@ -325,8 +421,8 @@ export function buildCss(cfg) {
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle:checked:hover,
-.bms-popup-background-dark .quick-settings .quick-toggle:hover:checked,
+${bgCls} .quick-settings .quick-toggle:checked:hover,
+${bgCls} .quick-settings .quick-toggle:hover:checked,
 .quick-settings .quick-toggle:checked:hover,
 .quick-settings .quick-toggle:hover:checked {
     color: -st-accent-fg-color !important;
@@ -338,8 +434,8 @@ export function buildCss(cfg) {
     box-shadow: 0 2px 6px st-transparentize(-st-accent-color, ${fmt(clamp(accentGlowAlpha - 0.06, 0.45, 0.88), 2)}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle:checked:active,
-.bms-popup-background-dark .quick-settings .quick-toggle:active:checked,
+${bgCls} .quick-settings .quick-toggle:checked:active,
+${bgCls} .quick-settings .quick-toggle:active:checked,
 .quick-settings .quick-toggle:checked:active,
 .quick-settings .quick-toggle:active:checked {
     color: -st-accent-fg-color !important;
@@ -350,52 +446,52 @@ export function buildCss(cfg) {
     box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle:checked,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle:checked,
 .quick-settings .quick-toggle-has-menu .quick-toggle:checked {
     border-right: none !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked,
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 9%), ${fmt(clamp(accentTransparentizeStart - 0.03, 0.04, 0.72), 2)}) !important;
-    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 2%), ${fmt(clamp(accentTransparentizeEnd - 0.03, 0.06, 0.80), 2)}) !important;
+    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentTransparentizeStart, 2)}) !important;
+    background-gradient-end: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeEnd, 2)}) !important;
     border: 1px solid st-transparentize(st-lighten(-st-accent-color, 18%), 0.74) !important;
-    border-left: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-left: 1px solid rgba(255, 255, 255, 0.16) !important;
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover {
     color: -st-accent-fg-color !important;
-    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 14%), ${fmt(clamp(accentHoverStart - 0.03, 0.03, 0.68), 2)}) !important;
-    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(clamp(accentHoverEnd - 0.03, 0.05, 0.74), 2)}) !important;
+    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 10%), ${fmt(accentHoverStart, 2)}) !important;
+    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 3%), ${fmt(accentHoverEnd, 2)}) !important;
     border-color: st-transparentize(st-lighten(-st-accent-color, 24%), 0.66) !important;
-    border-left-color: rgba(255, 255, 255, 0.18) !important;
+    border-left-color: rgba(255, 255, 255, 0.20) !important;
     box-shadow: 0 2px 6px st-transparentize(-st-accent-color, ${fmt(clamp(accentGlowAlpha - 0.06, 0.45, 0.88), 2)}) !important;
 }
 
-.bms-popup-background-dark .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active {
     background-gradient-start: st-transparentize(st-darken(-st-accent-color, 4%), ${fmt(accentActiveStart, 2)}) !important;
-    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 6%), ${fmt(accentActiveEnd, 2)}) !important;
+    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentActiveEnd, 2)}) !important;
     box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28) !important;
 }
 
 /* === Slider, Calendar Today & Popup Menu Rows === */
-.bms-popup-background-dark .quick-settings .slider,
+${bgCls} .quick-settings .slider,
 .quick-settings .slider {
-    -barlevel-background-color: rgba(0, 0, 0, 0.22) !important;
+    -barlevel-background-color: ${sliderBg} !important;
     -barlevel-active-background-color: st-transparentize(-st-accent-color, 0.14) !important;
     -barlevel-border-color: transparent !important;
     -barlevel-active-border-color: transparent !important;
 }
 
-.bms-popup-background-dark .calendar .calendar-day.calendar-today,
-.bms-popup-background-dark .calendar .calendar-day.calendar-today:selected,
-.bms-popup-background-dark .calendar .calendar-day.calendar-today:checked,
+${bgCls} .calendar .calendar-day.calendar-today,
+${bgCls} .calendar .calendar-day.calendar-today:selected,
+${bgCls} .calendar .calendar-day.calendar-today:checked,
 .calendar .calendar-day.calendar-today,
 .calendar .calendar-day.calendar-today:selected,
 .calendar .calendar-day.calendar-today:checked {
@@ -408,72 +504,90 @@ export function buildCss(cfg) {
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }
 
-.bms-popup-background-dark .popup-menu-item,
-.bms-popup-background-dark .quick-toggle-menu .popup-menu-item,
+${bgCls} .popup-menu-item,
+${bgCls} .quick-toggle-menu .popup-menu-item,
 .popup-menu-item,
 .quick-toggle-menu .popup-menu-item {
     border-radius: 10px;
 }
 
-.bms-popup-background-dark .popup-menu-item:hover,
-.bms-popup-background-dark .quick-toggle-menu .popup-menu-item:hover,
+${bgCls} .popup-menu-item:hover,
+${bgCls} .quick-toggle-menu .popup-menu-item:hover,
 .popup-menu-item:hover,
 .quick-toggle-menu .popup-menu-item:hover {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, 0.10) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.035) !important;
+    background-gradient-start: ${itemHoverStart} !important;
+    background-gradient-end: ${itemHoverEnd} !important;
     box-shadow: none !important;
 }
 
-.bms-popup-background-dark .popup-menu-item:active,
-.bms-popup-background-dark .quick-toggle-menu .popup-menu-item:active,
+${bgCls} .popup-menu-item:active,
+${bgCls} .quick-toggle-menu .popup-menu-item:active,
 .popup-menu-item:active,
 .quick-toggle-menu .popup-menu-item:active {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(0, 0, 0, 0.14) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.05) !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28) !important;
+    background-gradient-start: ${itemActiveStart} !important;
+    background-gradient-end: ${itemActiveEnd} !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${itemActiveInset}) !important;
 }
 
-.bms-popup-background-dark .popup-separator-menu-item .popup-separator-menu-item-separator,
+${bgCls} .popup-separator-menu-item .popup-separator-menu-item-separator,
 .popup-separator-menu-item .popup-separator-menu-item-separator {
-    background-color: rgba(255, 255, 255, 0.07) !important;
+    background-color: ${sepColor} !important;
 }`);
     }
 
     if (cfg.subpanelRecessed) {
-        sections.push(`/* === Recessed Smoked-Glass Quick Settings Subpanels === */
-.bms-popup-background-dark .quick-settings .quick-toggle-menu,
-.bms-popup-surface-dark .quick-settings .quick-toggle-menu,
-.bms-popup-background-dark .quick-toggle-menu,
-.bms-popup-surface-dark .quick-toggle-menu,
+        const bgCls = isLight ? '.bms-popup-background-light' : '.bms-popup-background-dark';
+        const surfCls = isLight ? '.bms-popup-surface-light' : '.bms-popup-surface-dark';
+        const subStart = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(0, 0, 0, 0.20)';
+        const subEnd = isLight ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.025)';
+        const subBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.04)';
+        const subShadow = isLight ? '0.12' : '0.32';
+        const iconFg = isLight ? 'rgba(24, 24, 28, 0.88)' : 'rgba(255, 255, 255, 0.88)';
+        const iconStart = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(0, 0, 0, 0.16)';
+        const iconEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.04)';
+        const iconBorder = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.035)';
+        const iconShadow = isLight ? '0.12' : '0.28';
+
+        sections.push(`/* === Recessed Glass Quick Settings Subpanels === */
+StWidget${bgCls} .quick-settings .quick-toggle-menu,
+StWidget${surfCls} .quick-settings .quick-toggle-menu,
+${bgCls} .quick-settings .quick-toggle-menu,
+${surfCls} .quick-settings .quick-toggle-menu,
+${bgCls} .quick-toggle-menu,
+${surfCls} .quick-toggle-menu,
 .quick-settings .quick-toggle-menu,
 .quick-toggle-menu {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(0, 0, 0, 0.20) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.025) !important;
-    border: 1px solid rgba(255, 255, 255, 0.04) !important;
+    background-gradient-start: ${subStart} !important;
+    background-gradient-end: ${subEnd} !important;
+    border: 1px solid ${subBorder} !important;
     border-radius: 18px !important;
-    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.32) !important;
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, ${subShadow}) !important;
 }
 
-.bms-popup-background-dark .quick-toggle-menu .header .icon,
-.bms-popup-surface-dark .quick-toggle-menu .header .icon,
+StWidget${bgCls} .quick-toggle-menu .header .icon,
+StWidget${surfCls} .quick-toggle-menu .header .icon,
+${bgCls} .quick-toggle-menu .header .icon,
+${surfCls} .quick-toggle-menu .header .icon,
 .quick-toggle-menu .header .icon {
-    color: rgba(255, 255, 255, 0.88) !important;
+    color: ${iconFg} !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(0, 0, 0, 0.16) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.04) !important;
-    border: 1px solid rgba(255, 255, 255, 0.035) !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28) !important;
+    background-gradient-start: ${iconStart} !important;
+    background-gradient-end: ${iconEnd} !important;
+    border: 1px solid ${iconBorder} !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${iconShadow}) !important;
 }
 
-.bms-popup-background-dark .quick-toggle-menu .header .icon.active,
-.bms-popup-surface-dark .quick-toggle-menu .header .icon.active,
+StWidget${bgCls} .quick-toggle-menu .header .icon.active,
+StWidget${surfCls} .quick-toggle-menu .header .icon.active,
+${bgCls} .quick-toggle-menu .header .icon.active,
+${surfCls} .quick-toggle-menu .header .icon.active,
 .quick-toggle-menu .header .icon.active {
     color: -st-accent-fg-color !important;
     background-color: transparent !important;
@@ -486,163 +600,345 @@ export function buildCss(cfg) {
     }
 
     if (cfg.styleNotifications) {
+        const bgCls = isLight ? '.bms-popup-background-light' : '.bms-popup-background-dark';
+        const surfCls = isLight ? '.bms-popup-surface-light' : '.bms-popup-surface-dark';
         const notifR = Math.max(8, Math.min(28, Math.round(cfg.notificationCornerRadius ?? 18)));
         const isEco = cfg.effectiveTier === 'eco';
         const lift = Math.round(clamp(notifGlass, 0.04, 0.30) * 60);
+        const liftSoft = Math.round(lift * 0.6);
 
-        // Drawer cards (.message-list .message) stack in Z-order: give them high-opacity
-        // smoked glass backing so underlying stacked text/avatars never bleed through.
-        const frontStart = isEco
-            ? `rgba(${44 + lift}, ${44 + lift}, ${52 + lift}, 0.99)`
-            : `rgba(${34 + lift}, ${34 + lift}, ${42 + lift}, 0.94)`;
-        const frontEnd = isEco
-            ? 'rgba(36, 36, 43, 0.99)'
-            : 'rgba(24, 24, 30, 0.93)';
-        const frontHoverStart = isEco
-            ? `rgba(${52 + lift}, ${52 + lift}, ${61 + lift}, 0.99)`
-            : `rgba(${44 + lift}, ${44 + lift}, ${53 + lift}, 0.96)`;
-        const frontHoverEnd = isEco
-            ? 'rgba(42, 42, 50, 0.99)'
-            : 'rgba(31, 31, 38, 0.95)';
+        // Standalone / Eco high-opacity drawer cards so unmasked stacked text never bleeds through.
+        const ecoFrontStart = isLight
+            ? 'rgba(255, 255, 255, 0.98)'
+            : `rgba(${44 + lift}, ${44 + lift}, ${52 + lift}, 0.98)`;
+        const ecoFrontEnd = isLight
+            ? 'rgba(244, 244, 248, 0.97)'
+            : 'rgba(34, 34, 41, 0.97)';
+        const ecoFrontHoverStart = isLight
+            ? 'rgba(255, 255, 255, 1.00)'
+            : `rgba(${52 + lift}, ${52 + lift}, ${61 + lift}, 0.99)`;
+        const ecoFrontHoverEnd = isLight
+            ? 'rgba(248, 248, 252, 0.99)'
+            : 'rgba(42, 42, 50, 0.98)';
+        const ecoSecondStart = isLight ? 'rgba(240, 240, 246, 0.97)' : 'rgba(36, 36, 43, 0.97)';
+        const ecoSecondEnd = isLight ? 'rgba(232, 232, 239, 0.96)' : 'rgba(29, 29, 36, 0.96)';
+        const ecoLowerStart = isLight ? 'rgba(228, 228, 236, 0.95)' : 'rgba(28, 28, 35, 0.95)';
+        const ecoLowerEnd = isLight ? 'rgba(220, 220, 229, 0.95)' : 'rgba(23, 23, 29, 0.95)';
 
-        const secondStart = isEco ? 'rgba(36, 36, 43, 0.98)' : 'rgba(28, 28, 35, 0.92)';
-        const secondEnd = isEco ? 'rgba(30, 30, 36, 0.98)' : 'rgba(21, 21, 27, 0.91)';
-        const lowerStart = isEco ? 'rgba(29, 29, 35, 0.97)' : 'rgba(22, 22, 28, 0.88)';
-        const lowerEnd = isEco ? 'rgba(25, 25, 30, 0.97)' : 'rgba(17, 17, 22, 0.87)';
+        // Blur my Shell active drawer cards: BMS StackMaskEffect masks overlap, so cards stay
+        // genuinely frosted/translucent while absorbing the DateMenu top-edge refraction flare.
+        const bmsFrontStart = isEco
+            ? ecoFrontStart
+            : (isLight ? 'rgba(255, 255, 255, 0.74)' : `rgba(${44 + lift}, ${46 + lift}, ${56 + lift}, 0.62)`);
+        const bmsFrontEnd = isEco
+            ? ecoFrontEnd
+            : (isLight ? 'rgba(242, 244, 250, 0.64)' : `rgba(${28 + liftSoft}, ${30 + liftSoft}, ${38 + liftSoft}, 0.54)`);
+        const bmsFrontHoverStart = isEco
+            ? ecoFrontHoverStart
+            : (isLight ? 'rgba(255, 255, 255, 0.84)' : `rgba(${54 + lift}, ${56 + lift}, ${68 + lift}, 0.68)`);
+        const bmsFrontHoverEnd = isEco
+            ? ecoFrontHoverEnd
+            : (isLight ? 'rgba(246, 248, 252, 0.74)' : `rgba(${36 + liftSoft}, ${38 + liftSoft}, ${48 + liftSoft}, 0.60)`);
+        const bmsSecondStart = isEco
+            ? ecoSecondStart
+            : (isLight ? 'rgba(238, 240, 247, 0.58)' : 'rgba(34, 36, 45, 0.46)');
+        const bmsSecondEnd = isEco
+            ? ecoSecondEnd
+            : (isLight ? 'rgba(226, 229, 238, 0.50)' : 'rgba(22, 24, 31, 0.40)');
+        const bmsLowerStart = isEco
+            ? ecoLowerStart
+            : (isLight ? 'rgba(222, 225, 235, 0.44)' : 'rgba(24, 26, 34, 0.34)');
+        const bmsLowerEnd = isEco
+            ? ecoLowerEnd
+            : (isLight ? 'rgba(212, 215, 226, 0.36)' : 'rgba(16, 17, 24, 0.28)');
 
-        // Floating toast banners never stack over another card's text: keep airy glass when blurred.
-        const bannerStart = isEco
-            ? `rgba(${42 + lift}, ${42 + lift}, ${50 + lift}, 0.96)`
-            : `rgba(${34 + lift}, ${34 + lift}, ${42 + lift}, 0.78)`;
-        const bannerEnd = isEco
-            ? 'rgba(32, 32, 39, 0.96)'
-            : 'rgba(22, 22, 28, 0.72)';
-        const bannerHoverStart = isEco
-            ? `rgba(${50 + lift}, ${50 + lift}, ${59 + lift}, 0.98)`
-            : `rgba(${44 + lift}, ${44 + lift}, ${54 + lift}, 0.84)`;
-        const bannerHoverEnd = isEco
-            ? 'rgba(38, 38, 46, 0.98)'
-            : 'rgba(29, 29, 36, 0.78)';
+        const bannerStart = isLight
+            ? (isEco ? 'rgba(252, 252, 255, 0.97)' : 'rgba(252, 252, 255, 0.84)')
+            : (isEco ? `rgba(${42 + lift}, ${42 + lift}, ${50 + lift}, 0.96)` : `rgba(${34 + lift}, ${34 + lift}, ${42 + lift}, 0.78)`);
+        const bannerEnd = isLight
+            ? (isEco ? 'rgba(242, 242, 247, 0.97)' : 'rgba(238, 238, 245, 0.78)')
+            : (isEco ? 'rgba(32, 32, 39, 0.96)' : 'rgba(22, 22, 28, 0.72)');
+        const bannerHoverStart = isLight
+            ? (isEco ? 'rgba(255, 255, 255, 0.99)' : 'rgba(255, 255, 255, 0.90)')
+            : (isEco ? `rgba(${50 + lift}, ${50 + lift}, ${59 + lift}, 0.98)` : `rgba(${44 + lift}, ${44 + lift}, ${54 + lift}, 0.84)`);
+        const bannerHoverEnd = isLight
+            ? (isEco ? 'rgba(246, 246, 250, 0.99)' : 'rgba(244, 244, 249, 0.84)')
+            : (isEco ? 'rgba(38, 38, 46, 0.98)' : 'rgba(29, 29, 36, 0.78)');
 
-        const borderFront = fmt(panelBorder);
-        const borderHover = fmt(clamp(panelBorder + 0.05, 0, 0.30));
-        const borderSecond = fmt(panelBorder * 0.65);
-        const borderLower = fmt(panelBorder * 0.45);
+        const borderRgb = isLight ? '0, 0, 0' : '255, 255, 255';
+        const borderScale = isLight ? 0.75 : 1.0;
+        const borderFront = fmt(clamp(panelBorder * borderScale, 0, 0.25));
+        const borderHover = fmt(clamp((panelBorder + 0.05) * borderScale, 0, 0.30));
+        const borderSecond = fmt(panelBorder * 0.65 * borderScale);
+        const borderLower = fmt(panelBorder * 0.45 * borderScale);
+        const cardFg = isLight ? '\n    color: rgba(24, 24, 28, 0.90) !important;' : '';
+        const cardShadow = isLight ? '0.12' : '0.26';
+        const secondShadow = isLight ? '0.09' : '0.22';
+        const lowerShadow = isLight ? '0.07' : '0.18';
+        const pillFg = isLight ? 'rgba(24, 24, 28, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+        const closeStart = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.12)';
+        const closeEnd = isLight ? 'rgba(255, 255, 255, 0.44)' : 'rgba(255, 255, 255, 0.04)';
+        const closeHoverStart = isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(255, 255, 255, 0.20)';
+        const closeHoverEnd = isLight ? 'rgba(255, 255, 255, 0.64)' : 'rgba(255, 255, 255, 0.09)';
+        const closeActiveStart = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.18)';
+        const closeActiveEnd = isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(255, 255, 255, 0.06)';
+        const closeBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.06)';
+        const closeHoverBorder = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.10)';
+        const evStart = isLight ? 'rgba(0, 0, 0, 0.055)' : 'rgba(0, 0, 0, 0.16)';
+        const evEnd = isLight ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.04)';
+        const evBorder = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.04)';
+        const evShadow = isLight ? '0.10' : '0.28';
+        const evHoverStart = isLight ? 'rgba(0, 0, 0, 0.035)' : 'rgba(0, 0, 0, 0.08)';
+        const evHoverEnd = isLight ? 'rgba(255, 255, 255, 0.52)' : 'rgba(255, 255, 255, 0.08)';
+        const evHoverBorder = isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.065)';
 
-        sections.push(`/* === Distinct Raised Smoked-Glass Notification Drawer Cards (Occludes Stack) === */
-.bms-popup-background-dark .message-list .message,
-.bms-popup-surface-dark .message-list .message,
-.message-list .message {
+        const lightNotifTextCss = isLight ? `
+
+/* Light Mode notification header & title contrast (overrides #b2b2b4) */
+${bgCls} .message .message-header,
+${surfCls} .message .message-header,
+${bgCls} .message .message-header .message-header-content .event-time,
+${surfCls} .message .message-header .message-header-content .event-time,
+.message .message-header,
+.message .message-header .message-header-content .event-time {
+    color: rgba(34, 34, 40, 0.70) !important;
+}
+
+${bgCls} .message .message-header .message-header-content .message-source-title,
+${surfCls} .message .message-header .message-header-content .message-source-title,
+${bgCls} .message .message-box .message-content .message-title,
+${surfCls} .message .message-box .message-content .message-title,
+.message .message-header .message-header-content .message-source-title,
+.message .message-box .message-content .message-title {
+    color: rgba(20, 20, 24, 0.94) !important;
+}` : '';
+
+        sections.push(`/* === Distinct Frosted-Glass Notification Drawer Cards (Standalone / Eco Fallback) === */
+.message-list .message {${cardFg}
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: ${frontStart} !important;
-    background-gradient-end: ${frontEnd} !important;
-    border: 1px solid rgba(255, 255, 255, ${borderFront}) !important;
+    background-gradient-start: ${ecoFrontStart} !important;
+    background-gradient-end: ${ecoFrontEnd} !important;
+    border: 1px solid rgba(${borderRgb}, ${borderFront}) !important;
     border-radius: ${notifR}px !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.26) !important;
-    margin-bottom: 6px !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;
 }
 
-.bms-popup-background-dark .message-list .message:hover,
-.bms-popup-surface-dark .message-list .message:hover,
-.message-list .message:hover {
-    background-gradient-start: ${frontHoverStart} !important;
-    background-gradient-end: ${frontHoverEnd} !important;
-    border-color: rgba(255, 255, 255, ${borderHover}) !important;
+.message-list .message:hover,
+.message-list .message:focus,
+.message-list .message:active {
+    background-color: transparent !important;
+    background-gradient-direction: vertical !important;
+    background-gradient-start: ${ecoFrontHoverStart} !important;
+    background-gradient-end: ${ecoFrontHoverEnd} !important;
+    border-color: rgba(${borderRgb}, ${borderHover}) !important;
 }
 
-/* Stacked notification depth cards */
-.bms-popup-background-dark .message-list .message:second-in-stack,
-.bms-popup-surface-dark .message-list .message:second-in-stack,
 .message-list .message:second-in-stack {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: ${secondStart} !important;
-    background-gradient-end: ${secondEnd} !important;
-    border: 1px solid rgba(255, 255, 255, ${borderSecond}) !important;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22) !important;
+    background-gradient-start: ${ecoSecondStart} !important;
+    background-gradient-end: ${ecoSecondEnd} !important;
+    border: 1px solid rgba(${borderRgb}, ${borderSecond}) !important;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, ${secondShadow}) !important;
 }
 
-.bms-popup-background-dark .message-list .message:lower-in-stack,
-.bms-popup-surface-dark .message-list .message:lower-in-stack,
 .message-list .message:lower-in-stack {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: ${lowerStart} !important;
-    background-gradient-end: ${lowerEnd} !important;
-    border: 1px solid rgba(255, 255, 255, ${borderLower}) !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18) !important;
+    background-gradient-start: ${ecoLowerStart} !important;
+    background-gradient-end: ${ecoLowerEnd} !important;
+    border: 1px solid rgba(${borderRgb}, ${borderLower}) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, ${lowerShadow}) !important;
+}
+
+/* === Blur my Shell Active Notification Drawer Cards (Beats (0,3,0) BMS Rules) === */
+StWidget${bgCls} .datemenu-popover .message-list .message,
+StWidget${surfCls} .datemenu-popover .message-list .message,
+${bgCls} .datemenu-popover .message-list .message,
+${surfCls} .datemenu-popover .message-list .message,
+${bgCls} .message-list .message-notification-group .message,
+${surfCls} .message-list .message-notification-group .message,
+StWidget${bgCls} .message-list .message,
+StWidget${surfCls} .message-list .message {${cardFg}
+    background-color: transparent !important;
+    background-gradient-direction: vertical !important;
+    background-gradient-start: ${bmsFrontStart} !important;
+    background-gradient-end: ${bmsFrontEnd} !important;
+    border: 1px solid rgba(${borderRgb}, ${borderFront}) !important;
+    border-radius: ${notifR}px !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;
+}
+
+StWidget${bgCls} .datemenu-popover .message-list .message:hover,
+StWidget${surfCls} .datemenu-popover .message-list .message:hover,
+${bgCls} .datemenu-popover .message-list .message:hover,
+${surfCls} .datemenu-popover .message-list .message:hover,
+${bgCls} .message-list .message-notification-group .message:hover,
+${surfCls} .message-list .message-notification-group .message:hover,
+StWidget${bgCls} .message-list .message:hover,
+StWidget${surfCls} .message-list .message:hover,
+StWidget${bgCls} .datemenu-popover .message-list .message:focus,
+StWidget${surfCls} .datemenu-popover .message-list .message:focus,
+${bgCls} .datemenu-popover .message-list .message:focus,
+${surfCls} .datemenu-popover .message-list .message:focus,
+${bgCls} .message-list .message-notification-group .message:focus,
+${surfCls} .message-list .message-notification-group .message:focus,
+StWidget${bgCls} .message-list .message:focus,
+StWidget${surfCls} .message-list .message:focus,
+StWidget${bgCls} .datemenu-popover .message-list .message:active,
+StWidget${surfCls} .datemenu-popover .message-list .message:active,
+${bgCls} .datemenu-popover .message-list .message:active,
+${surfCls} .datemenu-popover .message-list .message:active,
+${bgCls} .message-list .message-notification-group .message:active,
+${surfCls} .message-list .message-notification-group .message:active,
+StWidget${bgCls} .message-list .message:active,
+StWidget${surfCls} .message-list .message:active {
+    background-color: transparent !important;
+    background-gradient-direction: vertical !important;
+    background-gradient-start: ${bmsFrontHoverStart} !important;
+    background-gradient-end: ${bmsFrontHoverEnd} !important;
+    border-color: rgba(${borderRgb}, ${borderHover}) !important;
+}
+
+/* Stacked notification depth cards (BMS active) */
+StWidget${bgCls} .datemenu-popover .message-list .message:second-in-stack,
+StWidget${surfCls} .datemenu-popover .message-list .message:second-in-stack,
+${bgCls} .datemenu-popover .message-list .message:second-in-stack,
+${surfCls} .datemenu-popover .message-list .message:second-in-stack,
+${bgCls} .message-list .message-notification-group .message:second-in-stack,
+${surfCls} .message-list .message-notification-group .message:second-in-stack,
+StWidget${bgCls} .message-list .message:second-in-stack,
+StWidget${surfCls} .message-list .message:second-in-stack {
+    background-color: transparent !important;
+    background-gradient-direction: vertical !important;
+    background-gradient-start: ${bmsSecondStart} !important;
+    background-gradient-end: ${bmsSecondEnd} !important;
+    border: 1px solid rgba(${borderRgb}, ${borderSecond}) !important;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, ${secondShadow}) !important;
+}
+
+StWidget${bgCls} .datemenu-popover .message-list .message:lower-in-stack,
+StWidget${surfCls} .datemenu-popover .message-list .message:lower-in-stack,
+${bgCls} .datemenu-popover .message-list .message:lower-in-stack,
+${surfCls} .datemenu-popover .message-list .message:lower-in-stack,
+${bgCls} .message-list .message-notification-group .message:lower-in-stack,
+${surfCls} .message-list .message-notification-group .message:lower-in-stack,
+StWidget${bgCls} .message-list .message:lower-in-stack,
+StWidget${surfCls} .message-list .message:lower-in-stack {
+    background-color: transparent !important;
+    background-gradient-direction: vertical !important;
+    background-gradient-start: ${bmsLowerStart} !important;
+    background-gradient-end: ${bmsLowerEnd} !important;
+    border: 1px solid rgba(${borderRgb}, ${borderLower}) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, ${lowerShadow}) !important;
 }
 
 /* Standalone floating notification toast banners */
-.bms-popup-background-dark .notification-banner,
-.bms-popup-surface-dark .notification-banner,
-.notification-banner {
+${bgCls} .notification-banner,
+${surfCls} .notification-banner,
+.notification-banner {${cardFg}
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${bannerStart} !important;
     background-gradient-end: ${bannerEnd} !important;
-    border: 1px solid rgba(255, 255, 255, ${borderFront}) !important;
+    border: 1px solid rgba(${borderRgb}, ${borderFront}) !important;
     border-radius: ${notifR}px !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.26) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;
     margin-bottom: 6px !important;
 }
 
-.bms-popup-background-dark .notification-banner:hover,
-.bms-popup-surface-dark .notification-banner:hover,
+${bgCls} .notification-banner:hover,
+${surfCls} .notification-banner:hover,
 .notification-banner:hover {
     background-gradient-start: ${bannerHoverStart} !important;
     background-gradient-end: ${bannerHoverEnd} !important;
-    border-color: rgba(255, 255, 255, ${borderHover}) !important;
+    border-color: rgba(${borderRgb}, ${borderHover}) !important;
 }
 
-/* Notification close & expand circular glass pills */
-.bms-popup-background-dark .message .message-header .message-close-button,
-.bms-popup-background-dark .message .message-header .message-expand-button,
-.bms-popup-background-dark .message-notification-group .message-collapse-button,
+/* Notification close, expand & collapse circular glass pills (uniform geometry) */
+StWidget${bgCls} .message .message-header .message-close-button,
+StWidget${bgCls} .message .message-header .message-expand-button,
+StWidget${bgCls} .message-notification-group .message-collapse-button,
+${bgCls} .message .message-header .message-close-button,
+${bgCls} .message .message-header .message-expand-button,
+${bgCls} .message-notification-group .message-collapse-button,
 .message .message-header .message-close-button,
 .message .message-header .message-expand-button,
 .message-notification-group .message-collapse-button {
+    color: ${pillFg} !important;
+    border-radius: 999px !important;
+    padding: 5px !important;
+    margin: 2px !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, 0.12) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.04) !important;
-    border: 1px solid rgba(255, 255, 255, 0.06) !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22) !important;
+    background-gradient-start: ${closeStart} !important;
+    background-gradient-end: ${closeEnd} !important;
+    border: 1px solid ${closeBorder} !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, ${secondShadow}) !important;
 }
 
-/* Calendar / Events / Weather recessed smoked glass cards */
-.bms-popup-background-dark .events-button,
-.bms-popup-background-dark .world-clocks-button,
-.bms-popup-background-dark .weather-button,
+StWidget${bgCls} .message .message-header .message-close-button:hover,
+StWidget${bgCls} .message .message-header .message-expand-button:hover,
+StWidget${bgCls} .message-notification-group .message-collapse-button:hover,
+${bgCls} .message .message-header .message-close-button:hover,
+${bgCls} .message .message-header .message-expand-button:hover,
+${bgCls} .message-notification-group .message-collapse-button:hover,
+.message .message-header .message-close-button:hover,
+.message .message-header .message-expand-button:hover,
+.message-notification-group .message-collapse-button:hover {
+    background-gradient-start: ${closeHoverStart} !important;
+    background-gradient-end: ${closeHoverEnd} !important;
+    border-color: ${closeHoverBorder} !important;
+}
+
+StWidget${bgCls} .message .message-header .message-close-button:active,
+StWidget${bgCls} .message .message-header .message-expand-button:active,
+StWidget${bgCls} .message-notification-group .message-collapse-button:active,
+${bgCls} .message .message-header .message-close-button:active,
+${bgCls} .message .message-header .message-expand-button:active,
+${bgCls} .message-notification-group .message-collapse-button:active,
+.message .message-header .message-close-button:active,
+.message .message-header .message-expand-button:active,
+.message-notification-group .message-collapse-button:active {
+    background-gradient-start: ${closeActiveStart} !important;
+    background-gradient-end: ${closeActiveEnd} !important;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${secondShadow}) !important;
+}${lightNotifTextCss}
+
+/* Calendar / Events / Weather recessed glass cards */
+${bgCls} .events-button,
+${bgCls} .world-clocks-button,
+${bgCls} .weather-button,
 .events-button,
 .world-clocks-button,
 .weather-button {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(0, 0, 0, 0.16) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.04) !important;
-    border: 1px solid rgba(255, 255, 255, 0.04) !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28) !important;
+    background-gradient-start: ${evStart} !important;
+    background-gradient-end: ${evEnd} !important;
+    border: 1px solid ${evBorder} !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${evShadow}) !important;
 }
 
-.bms-popup-background-dark .events-button:hover,
-.bms-popup-background-dark .world-clocks-button:hover,
-.bms-popup-background-dark .weather-button:hover,
+${bgCls} .events-button:hover,
+${bgCls} .world-clocks-button:hover,
+${bgCls} .weather-button:hover,
 .events-button:hover,
 .world-clocks-button:hover,
 .weather-button:hover {
-    background-gradient-start: rgba(0, 0, 0, 0.08) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.08) !important;
-    border-color: rgba(255, 255, 255, 0.065) !important;
+    background-gradient-start: ${evHoverStart} !important;
+    background-gradient-end: ${evHoverEnd} !important;
+    border-color: ${evHoverBorder} !important;
 }`);
     }
 
     if (cfg.dockSeparatorResize !== false) {
+        const sepHover = isLight ? 'rgba(0, 0, 0, 0.48)' : 'rgba(255, 255, 255, 0.55)';
         sections.push(`/* === Dock Separator Live Resize Handle Feedback === */
 .dock-separator.rms-separator-hover,
 .dash-separator.rms-separator-hover {
-    background-color: rgba(255, 255, 255, 0.55) !important;
+    background-color: ${sepHover} !important;
     transition-duration: 120ms;
 }
 
@@ -654,6 +950,63 @@ export function buildCss(cfg) {
     }
 
     if (cfg.styleDhruva !== false && cfg.glassControls) {
+        const dhruvaHoverStart = isLight ? `rgba(0, 0, 0, ${fmt(panelHi * 0.50)})` : `rgba(255, 255, 255, ${fmt(panelHi * 0.70)})`;
+        const dhruvaHoverEnd = isLight ? `rgba(0, 0, 0, ${fmt(panelHi * 0.20)})` : `rgba(255, 255, 255, ${fmt(panelHi * 0.22)})`;
+        const dhruvaHoverInset = isLight ? 'rgba(255, 255, 255, 0.45)' : `rgba(255, 255, 255, ${fmt(panelHi * 0.62)})`;
+        const dMenuHoverStart = isLight ? 'rgba(0, 0, 0, 0.065)' : 'rgba(255, 255, 255, 0.10)';
+        const dMenuHoverEnd = isLight ? 'rgba(0, 0, 0, 0.025)' : 'rgba(255, 255, 255, 0.035)';
+        const dMenuActiveStart = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.14)';
+        const dMenuActiveEnd = isLight ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.05)';
+        const dThumbStart = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.08)';
+        const dThumbEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.025)';
+        const dThumbBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+        const dThumbHoverStart = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 255, 255, 0.14)';
+        const dThumbHoverEnd = isLight ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.05)';
+        const dThumbHoverBorder = isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)';
+        const dWinStart = isLight ? 'rgba(255, 255, 255, 0.76)' : 'rgba(255, 255, 255, 0.12)';
+        const dWinEnd = isLight ? 'rgba(255, 255, 255, 0.44)' : 'rgba(255, 255, 255, 0.04)';
+        const dWinBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.06)';
+        const dWinHoverBorder = isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.14)';
+        const dPillStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.22, 0, 0.16))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.52, 0, 0.35))})`;
+        const dPillEnd = isLight ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.045)';
+        const dPillBorder = isLight ? `rgba(0, 0, 0, ${fmt(clamp(panelBorder * 0.55, 0.04, 0.16))})` : `rgba(255, 255, 255, ${fmt(clamp(panelBorder * 0.65, 0.04, 0.18))})`;
+        const dBtnStart = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.10)';
+        const dBtnEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.03)';
+        const dBtnBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.05)';
+        const dBtnHoverStart = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 255, 255, 0.16)';
+        const dBtnHoverEnd = isLight ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.06)';
+        const dBtnHoverBorder = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.10)';
+        const lightDhruvaText = isLight ? `
+.context-menu-header-title {
+    color: rgba(24, 24, 28, 0.92) !important;
+    text-shadow: none !important;
+}
+
+.context-menu-action-label {
+    color: rgba(24, 24, 28, 0.88) !important;
+}
+
+.context-menu-thumb-title {
+    color: rgba(24, 24, 28, 0.90) !important;
+    background-color: rgba(246, 246, 250, 0.92) !important;
+}
+
+.context-menu-separator-line {
+    background-color: rgba(0, 0, 0, 0.09) !important;
+}
+
+.context-menu-checkbox-box {
+    border-color: rgba(0, 0, 0, 0.24) !important;
+}
+
+.dhruva-tooltip {
+    background-color: rgba(248, 248, 252, 0.94) !important;
+    color: rgba(24, 24, 28, 0.92) !important;
+    border-color: rgba(0, 0, 0, 0.10) !important;
+    text-shadow: none !important;
+}
+` : '';
+
         sections.push(`/* === Dhruva Dock Liquid-Neumorphic Glass Menus & Music Pill === */
 /* Remove permanent running-app background squares when hover-zoom is disabled */
 #Dhruva .dock-hover-bg {
@@ -663,17 +1016,17 @@ export function buildCss(cfg) {
 #Dhruva StButton:hover .dock-hover-bg {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, ${fmt(panelHi * 0.70)}) !important;
-    background-gradient-end: rgba(255, 255, 255, ${fmt(panelHi * 0.22)}) !important;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, ${fmt(panelHi * 0.62)}) !important;
+    background-gradient-start: ${dhruvaHoverStart} !important;
+    background-gradient-end: ${dhruvaHoverEnd} !important;
+    box-shadow: inset 0 1px 1px ${dhruvaHoverInset} !important;
 }
-
+${lightDhruvaText}
 .context-menu-action-btn:hover,
 .context-menu-action-btn:focus {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, 0.10) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.035) !important;
+    background-gradient-start: ${dMenuHoverStart} !important;
+    background-gradient-end: ${dMenuHoverEnd} !important;
     border-radius: 10px;
     box-shadow: none !important;
 }
@@ -681,39 +1034,39 @@ export function buildCss(cfg) {
 .context-menu-action-btn:active {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(0, 0, 0, 0.14) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.05) !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28) !important;
+    background-gradient-start: ${dMenuActiveStart} !important;
+    background-gradient-end: ${dMenuActiveEnd} !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${isLight ? '0.14' : '0.28'}) !important;
 }
 
 .context-menu-thumb-btn {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, 0.08) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.025) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24) !important;
+    background-gradient-start: ${dThumbStart} !important;
+    background-gradient-end: ${dThumbEnd} !important;
+    border: 1px solid ${dThumbBorder} !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, ${isLight ? '0.10' : '0.24'}) !important;
 }
 
 .context-menu-thumb-btn:hover,
 .context-menu-thumb-btn:focus {
-    background-gradient-start: rgba(255, 255, 255, 0.14) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.05) !important;
-    border-color: rgba(255, 255, 255, 0.16) !important;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.34) !important;
+    background-gradient-start: ${dThumbHoverStart} !important;
+    background-gradient-end: ${dThumbHoverEnd} !important;
+    border-color: ${dThumbHoverBorder} !important;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, ${isLight ? '0.15' : '0.34'}) !important;
 }
 
 .context-menu-win-control-btn {
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, 0.12) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.04) !important;
-    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    background-gradient-start: ${dWinStart} !important;
+    background-gradient-end: ${dWinEnd} !important;
+    border: 1px solid ${dWinBorder} !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, ${fmt(shadow)}) !important;
 }
 
 .context-menu-win-control-btn:hover,
 .context-menu-win-control-btn:focus {
-    border-color: rgba(255, 255, 255, 0.14) !important;
+    border-color: ${dWinHoverBorder} !important;
     box-shadow: 0 2px 5px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.06, 0, 0.5))}) !important;
 }
 
@@ -729,30 +1082,30 @@ export function buildCss(cfg) {
 .dhruva-music-pill {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(0, 0, 0, ${fmt(clamp(depth * 0.52, 0, 0.35))}) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.045) !important;
-    border: 1px solid rgba(255, 255, 255, ${fmt(clamp(panelBorder * 0.65, 0.04, 0.18))}) !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(depth * 0.9, 0, 0.55))}) !important;
+    background-gradient-start: ${dPillStart} !important;
+    background-gradient-end: ${dPillEnd} !important;
+    border: 1px solid ${dPillBorder} !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(depth * (isLight ? 0.42 : 0.9), 0, 0.55))}) !important;
 }
 
 .dhruva-music-btn {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
-    background-gradient-start: rgba(255, 255, 255, 0.10) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.03) !important;
-    border: 1px solid rgba(255, 255, 255, 0.05) !important;
+    background-gradient-start: ${dBtnStart} !important;
+    background-gradient-end: ${dBtnEnd} !important;
+    border: 1px solid ${dBtnBorder} !important;
     box-shadow: 0 1px 2px rgba(0, 0, 0, ${fmt(shadow)}) !important;
 }
 
 .dhruva-music-btn:hover {
-    background-gradient-start: rgba(255, 255, 255, 0.16) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.06) !important;
-    border-color: rgba(255, 255, 255, 0.10) !important;
+    background-gradient-start: ${dBtnHoverStart} !important;
+    background-gradient-end: ${dBtnHoverEnd} !important;
+    border-color: ${dBtnHoverBorder} !important;
 }
 
 .dhruva-music-btn:active {
-    background-gradient-start: rgba(0, 0, 0, 0.14) !important;
-    background-gradient-end: rgba(255, 255, 255, 0.05) !important;
+    background-gradient-start: ${dMenuActiveStart} !important;
+    background-gradient-end: ${dMenuActiveEnd} !important;
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(depth + 0.04, 0, 0.65))}) !important;
 }`);
     }
@@ -760,9 +1113,10 @@ export function buildCss(cfg) {
     return sections.join('\n\n') + '\n';
 }
 
-export function readConfigFromSettings(settings, effectiveTier = 'quality') {
+export function readConfigFromSettings(settings, effectiveTier = 'quality', isLight = false) {
     return {
         effectiveTier,
+        isLight: Boolean(isLight),
         floatingPanel: settings.get_boolean('floating-panel'),
         panelMarginTop: settings.get_int('panel-margin-top'),
         panelMarginSides: settings.get_int('panel-margin-sides'),
@@ -803,9 +1157,9 @@ export class StyleGenerator {
         this._cssPath = GLib.build_filenamev([this._cacheDir, 'generated.css']);
     }
 
-    async apply(St, effectiveTier = 'quality') {
+    async apply(St, effectiveTier = 'quality', isLight = false) {
         const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
-        const cfg = readConfigFromSettings(this._settings, effectiveTier);
+        const cfg = readConfigFromSettings(this._settings, effectiveTier, isLight);
         const css = buildCss(cfg);
 
         GLib.mkdir_with_parents(this._cacheDir, 0o755);

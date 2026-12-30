@@ -41,6 +41,7 @@ export class ElementRefraction {
         this._dhruvaPopups = new Map(); // panel -> { bgDrawingArea, styleId, destroyId }
         this._normalizingPopupStyle = false;
         this._effectiveTier = 'quality';
+        this._isLight = false;
 
         const onScaleOrMonitorChange = () => {
             for (const effect of this._effects.values())
@@ -132,9 +133,10 @@ export class ElementRefraction {
         this.refresh();
     }
 
-    refresh(effectiveTier = this._effectiveTier) {
+    refresh(effectiveTier = this._effectiveTier, isLight = this._isLight) {
         if (effectiveTier)
             this._effectiveTier = effectiveTier;
+        this._isLight = Boolean(isLight);
         const { refrEnabled, refrNotifs, refrPanel, refrToggles } = this._getRefractionFlags();
         const skipSubmenus = this._settings.get_boolean('subpanel-recessed');
 
@@ -211,11 +213,72 @@ export class ElementRefraction {
         }
     }
 
+    _adaptDhruvaPopupColors(panel, isLight) {
+        if (!panel)
+            return;
+        const whiteRe = /color:\s*(#fff(?:fff)?|white|rgba\(\s*255\s*,\s*255\s*,\s*255(?:\s*,\s*([0-9.]+))?\s*\))/i;
+        walkActors(panel, actor => {
+            if (typeof actor?._color === 'string' && typeof actor.queue_repaint === 'function') {
+                if (actor._rmsOrigColor === undefined)
+                    actor._rmsOrigColor = actor._color;
+                if (/^(#fff(?:fff)?|white|rgba\(\s*255\s*,\s*255\s*,\s*255)/i.test(actor._rmsOrigColor.trim())) {
+                    const next = isLight ? 'rgba(24,24,28,0.90)' : actor._rmsOrigColor;
+                    if (actor._color !== next) {
+                        actor._color = next;
+                        actor.queue_repaint();
+                    }
+                }
+            }
+            if (actor !== panel && typeof actor?.get_style === 'function' && typeof actor?.set_style === 'function') {
+                const s = actor.get_style() || '';
+                if (actor._rmsOrigInlineStyle === undefined) {
+                    if (whiteRe.test(s) && !/background-color:\s*rgba\(\s*46/i.test(s))
+                        actor._rmsOrigInlineStyle = s;
+                }
+                if (actor._rmsOrigInlineStyle !== undefined) {
+                    const next = isLight
+                        ? actor._rmsOrigInlineStyle.replace(
+                            /color:\s*(#fff(?:fff)?|white|rgba\(\s*255\s*,\s*255\s*,\s*255(?:\s*,\s*([0-9.]+))?\s*\))/gi,
+                            (_m, _c, a) => `color: rgba(24, 24, 28, ${a ?? '0.92'})`
+                        )
+                        : actor._rmsOrigInlineStyle;
+                    if (s !== next)
+                        actor.set_style(next);
+                }
+            }
+        });
+    }
+
+    _restoreDhruvaPopupColors(panel) {
+        if (!panel)
+            return;
+        walkActors(panel, actor => {
+            if (actor?._rmsOrigColor !== undefined) {
+                try {
+                    actor._color = actor._rmsOrigColor;
+                    delete actor._rmsOrigColor;
+                    actor.queue_repaint?.();
+                } catch (_e) {
+                    // Already destroyed
+                }
+            }
+            if (actor?._rmsOrigInlineStyle !== undefined) {
+                try {
+                    actor.set_style(actor._rmsOrigInlineStyle);
+                    delete actor._rmsOrigInlineStyle;
+                } catch (_e) {
+                    // Already destroyed
+                }
+            }
+        });
+    }
+
     _releaseDhruvaPopup(panel) {
         const entry = this._dhruvaPopups.get(panel);
         if (!entry)
             return;
         this._dhruvaPopups.delete(panel);
+        this._restoreDhruvaPopupColors(panel);
         if (entry.styleId) {
             try {
                 panel.disconnect(entry.styleId);
@@ -226,6 +289,13 @@ export class ElementRefraction {
         if (entry.destroyId) {
             try {
                 panel.disconnect(entry.destroyId);
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+        if (entry.childAddedId) {
+            try {
+                panel.disconnect(entry.childAddedId);
             } catch (_e) {
                 // Already destroyed
             }
@@ -278,16 +348,20 @@ export class ElementRefraction {
                 if (bgDrawingArea)
                     bgDrawingArea.opacity = 0;
                 this._normalizeDhruvaPopupStyle(panel);
+                this._adaptDhruvaPopupColors(panel, this._isLight);
 
                 if (!this._dhruvaPopups.has(panel)) {
                     const styleId = panel.connect('notify::style', () => {
                         if (this._isBmsPopupActive())
                             this._normalizeDhruvaPopupStyle(panel);
                     });
+                    const childAddedId = panel.connect('child-added', () => {
+                        this._adaptDhruvaPopupColors(panel, this._isLight);
+                    });
                     const destroyId = panel.connect('destroy', () => {
                         this._dhruvaPopups.delete(panel);
                     });
-                    this._dhruvaPopups.set(panel, { bgDrawingArea, styleId, destroyId });
+                    this._dhruvaPopups.set(panel, { bgDrawingArea, styleId, childAddedId, destroyId });
                 }
             }
         }
@@ -308,13 +382,37 @@ export class ElementRefraction {
 
     _syncNotifications(root, enabled) {
         const radius = this._settings.get_int('notification-corner-radius');
+        const applyNotificationEffect = (actor, liveEnabled) => {
+            const isBanner = hasClass(actor, 'notification-banner');
+            const isBuriedInStack = !isBanner
+                && (hasPseudo(actor, 'second-in-stack') || hasPseudo(actor, 'lower-in-stack'));
+            if (liveEnabled && !isBuriedInStack)
+                this._attachEffect(actor, radius);
+            else
+                this._detachEffect(actor);
+        };
+
         walkActors(root, actor => {
-            if (hasClass(actor, 'message') || hasClass(actor, 'notification-banner')) {
-                if (enabled)
-                    this._attachEffect(actor, radius);
-                else
-                    this._detachEffect(actor);
+            const isMessage = hasClass(actor, 'message');
+            const isBanner = hasClass(actor, 'notification-banner');
+            if (!isMessage && !isBanner)
+                return;
+
+            if (isMessage && !this._watchedActors.has(actor)) {
+                this._watchedActors.add(actor);
+                const onStackChange = () => {
+                    const { refrNotifs: live } = this._getRefractionFlags();
+                    applyNotificationEffect(actor, live);
+                };
+                this._connect(actor, 'style-changed', onStackChange);
+                this._connect(actor, 'notify::pseudo-class', onStackChange);
+                this._connect(actor, 'destroy', () => {
+                    this._effects.delete(actor);
+                    this._watchedActors.delete(actor);
+                });
             }
+
+            applyNotificationEffect(actor, enabled);
         });
     }
 
@@ -361,24 +459,36 @@ export class ElementRefraction {
                 this._markSubmenuSkip(actor, skipSubmenus);
 
             if (hasClass(actor, 'quick-toggle')) {
+                const parent = actor.get_parent?.();
+                const isSplit = hasClass(parent, 'quick-toggle-has-menu');
+                const applyToggleEffect = enabled => {
+                    if (isSplit) {
+                        this._detachEffect(actor);
+                        if (enabled && hasPseudo(actor, 'checked'))
+                            this._attachEffect(parent, 999);
+                        else
+                            this._detachEffect(parent);
+                    } else {
+                        if (enabled && hasPseudo(actor, 'checked'))
+                            this._attachEffect(actor, 999);
+                        else
+                            this._detachEffect(actor);
+                    }
+                };
                 if (!this._watchedActors.has(actor)) {
                     this._watchedActors.add(actor);
                     this._connect(actor, 'style-changed', () => {
-                        const { refrToggles: enabled } = this._getRefractionFlags();
-                        if (enabled && hasPseudo(actor, 'checked'))
-                            this._attachEffect(actor, 20);
-                        else
-                            this._detachEffect(actor);
+                        const { refrToggles: live } = this._getRefractionFlags();
+                        applyToggleEffect(live);
                     });
                     this._connect(actor, 'destroy', () => {
                         this._effects.delete(actor);
+                        if (isSplit)
+                            this._detachEffect(parent);
                         this._watchedActors.delete(actor);
                     });
                 }
-                if (refrToggles && hasPseudo(actor, 'checked'))
-                    this._attachEffect(actor, 20);
-                else
-                    this._detachEffect(actor);
+                applyToggleEffect(refrToggles);
             }
         });
     }

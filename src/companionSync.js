@@ -151,6 +151,14 @@ function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
 }
 
+function setStringIfChanged(settings, key, val) {
+    if (settings.get_string(key) !== val) {
+        settings.set_string(key, val);
+        return true;
+    }
+    return false;
+}
+
 function setIntIfChanged(settings, key, val) {
     if (settings.get_int(key) !== val) {
         settings.set_int(key, val);
@@ -165,7 +173,7 @@ function setIntIfChanged(settings, key, val) {
  * Liquid Glass / static blur cleanly in both Normal View and Overview (avoiding Dhruva's
  * competing BlurPanel, which disconnects its wallpaper clone in Overview).
  */
-export function applyDhruvaTier(tier, rmsSettings = null) {
+export function applyDhruvaTier(tier, rmsSettings = null, isLight = false) {
     const source = getExtensionSchemaSource(DHRUVA_UUID);
     if (!source) {
         return {
@@ -194,6 +202,35 @@ export function applyDhruvaTier(tier, rmsSettings = null) {
         ? Math.round(clamp(rmsSettings.get_double('panel-border-opacity'), 0, 0.25) * 100)
         : 14;
     let changed = false;
+
+    const palette = isLight
+        ? {
+            bg: '#f4f4f8',
+            stroke: '#1c1c22',
+            sep: '#1c1c22',
+            fg: '#222226',
+            tint: '#f4f5f9',
+        }
+        : {
+            bg: '#18181c',
+            stroke: '#ffffff',
+            sep: '#ffffff',
+            fg: '#ffffff',
+            tint: '#101116',
+        };
+    for (const [key, val] of [
+        ['background-color', palette.bg],
+        ['stroke-color', palette.stroke],
+        ['separator-color', palette.sep],
+        ['running-separator-color', palette.sep],
+        ['panel-separator-color', palette.sep],
+        ['grid-icon-color', palette.fg],
+        ['indicator-color', palette.fg],
+        ['blur-tint-color', palette.tint],
+    ]) {
+        if (setStringIfChanged(dhruva, key, val))
+            changed = true;
+    }
 
     if (bmsInstalled) {
         if (setBoolIfChanged(dhruva, 'blur-enabled', false))
@@ -342,6 +379,8 @@ export function applyBlurMyShellTier(tier) {
             changed = true;
         if (setBoolIfChanged(s, 'static-blur', staticBlur))
             changed = true;
+        if (comp === 'panel' && blurOn && setBoolIfChanged(s, 'unblur-in-overview', false))
+            changed = true;
     }
 
     if (changed)
@@ -355,9 +394,141 @@ export function applyBlurMyShellTier(tier) {
     };
 }
 
+function buildLightPipelines() {
+    const lightPipeline = makePipeline('Liquid Glass (Light)', [
+        vEffect('luminosity', 'effect_liquid_glass_light_luminosity', {
+            brightness_multiplicator: vDbl(1.06),
+            saturation_multiplicator: vDbl(1.12),
+        }),
+        vEffect('refraction', 'effect_liquid_glass_light_refraction', {
+            strength: vDbl(0.85),
+            blur_radius: vDbl(7.5),
+            edge_size: vDbl(38.0),
+            rim_width: vDbl(5.0),
+            reach: vDbl(24.0),
+            falloff: vDbl(1.55),
+            refraction_style: vDbl(0.10),
+            rgb_fringing: vDbl(0.10),
+            gloss: vDbl(0.72),
+            specular_strength: vDbl(0.14),
+            edge_glow: vDbl(0.45),
+            shadow: vDbl(0.12),
+            tint: vDbl(0.46),
+            tint_color: vRgba(0.96, 0.96, 0.98, 1.0),
+        }),
+        vEffect('noise', 'effect_liquid_glass_light_noise', {
+            noise: vDbl(0.05),
+        }),
+    ]);
+
+    const lightPanelPipeline = makePipeline('Liquid Glass (Light Panel)', [
+        vEffect('luminosity', 'effect_lg_panel_light_luminosity', {
+            brightness_multiplicator: vDbl(1.06),
+            saturation_multiplicator: vDbl(1.12),
+        }),
+        vEffect('refraction', 'effect_lg_panel_light_refraction', {
+            strength: vDbl(0.85),
+            blur_radius: vDbl(7.5),
+            edge_size: vDbl(38.0),
+            rim_width: vDbl(5.0),
+            reach: vDbl(24.0),
+            falloff: vDbl(1.55),
+            refraction_style: vDbl(0.10),
+            rgb_fringing: vDbl(0.10),
+            gloss: vDbl(0.62),
+            fresnel_width: vDbl(0.75),
+            specular_strength: vDbl(0.12),
+            edge_shadow: vDbl(0.08),
+            edge_glow: vDbl(0.45),
+            shadow: vDbl(0.08),
+            tint: vDbl(0.48),
+            tint_color: vRgba(0.96, 0.96, 0.98, 1.0),
+        }),
+        vEffect('noise', 'effect_lg_panel_light_noise', {
+            noise: vDbl(0.05),
+        }),
+    ]);
+
+    return { lightPipeline, lightPanelPipeline };
+}
+
 /**
- * Installs/updates calibrated Liquid Glass (Dark) and Liquid Glass (Dark Panel)
- * pipelines inside Blur my Shell and applies clean companion settings.
+ * Ensures calibrated Light Liquid Glass pipelines exist in Blur my Shell and are bound to
+ * auto-mode light keys without overwriting unrelated user customizations.
+ */
+export function ensureBlurMyShellLightPipelines() {
+    const source = getExtensionSchemaSource(BMS_UUID);
+    if (!source)
+        return false;
+    const rootSchema = source.lookup(BMS_SCHEMA_ID, true);
+    if (!rootSchema)
+        return false;
+
+    const root = Gio.Settings.new_full(rootSchema, null, null);
+    const existing = root.get_value('pipelines');
+    let hasLight = false;
+    let hasLightPanel = false;
+    for (let i = 0; i < existing.n_children(); i++) {
+        const key = existing.get_child_value(i).get_child_value(0).get_string()[0];
+        if (key === 'pipeline_liquid_glass_light')
+            hasLight = true;
+        else if (key === 'pipeline_liquid_glass_panel_light')
+            hasLightPanel = true;
+    }
+
+    const sub = name => {
+        const schema = source.lookup(`${BMS_SCHEMA_ID}.${name}`, true);
+        return schema ? Gio.Settings.new_full(schema, null, null) : null;
+    };
+    const panel = sub('panel');
+    const needsBindings = Boolean(panel && panel.get_string('pipeline-light') === 'pipeline_liquid_glass');
+    if (hasLight && hasLightPanel && !needsBindings)
+        return false;
+
+    const { lightPipeline, lightPanelPipeline } = buildLightPipelines();
+    const builder = new GLib.VariantBuilder(new GLib.VariantType('a{sa{sv}}'));
+    const skip = new Set(['pipeline_liquid_glass_light', 'pipeline_liquid_glass_panel_light']);
+    for (let i = 0; i < existing.n_children(); i++) {
+        const entry = existing.get_child_value(i);
+        const key = entry.get_child_value(0).get_string()[0];
+        if (!skip.has(key))
+            builder.add_value(entry);
+    }
+    builder.add_value(GLib.Variant.new_dict_entry(vStr('pipeline_liquid_glass_light'), lightPipeline));
+    builder.add_value(GLib.Variant.new_dict_entry(vStr('pipeline_liquid_glass_panel_light'), lightPanelPipeline));
+    root.set_value('pipelines', builder.end());
+
+    if (panel) {
+        panel.set_string('pipeline-light', 'pipeline_liquid_glass_panel_light');
+        panel.set_boolean('pipeline-auto-mode', true);
+        panel.set_boolean('force-light-text', false);
+        panel.set_boolean('match-theme-in-overview', false);
+    }
+    for (const comp of ['dash-to-dock', 'popup', 'appfolder', 'screenshot', 'coverflow-alt-tab', 'window-list']) {
+        const s = sub(comp);
+        if (!s)
+            continue;
+        if (s.get_string('pipeline-light') === 'pipeline_liquid_glass')
+            s.set_string('pipeline-light', 'pipeline_liquid_glass_light');
+        s.set_boolean('pipeline-auto-mode', true);
+        if (comp === 'appfolder')
+            s.set_int('style-dialogs', 2);
+    }
+    const overview = sub('overview');
+    if (overview) {
+        overview.set_string('pipeline-dark', 'pipeline_default');
+        overview.set_string('pipeline-light', 'pipeline_default_light');
+        overview.set_boolean('pipeline-auto-mode', true);
+        overview.set_int('style-components', 3);
+    }
+
+    Gio.Settings.sync();
+    return true;
+}
+
+/**
+ * Installs/updates calibrated Liquid Glass (Dark & Light) pipelines inside Blur my Shell
+ * and applies clean companion settings.
  * Returns { ok: boolean, message: string }.
  */
 export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
@@ -378,7 +549,12 @@ export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
     const existing = root.get_value('pipelines');
 
     const builder = new GLib.VariantBuilder(new GLib.VariantType('a{sa{sv}}'));
-    const skip = new Set(['pipeline_liquid_glass_dark', 'pipeline_liquid_glass_panel_dark']);
+    const skip = new Set([
+        'pipeline_liquid_glass_dark',
+        'pipeline_liquid_glass_panel_dark',
+        'pipeline_liquid_glass_light',
+        'pipeline_liquid_glass_panel_light',
+    ]);
     for (let i = 0; i < existing.n_children(); i++) {
         const entry = existing.get_child_value(i);
         const key = entry.get_child_value(0).get_string()[0];
@@ -440,8 +616,12 @@ export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
         }),
     ]);
 
+    const { lightPipeline, lightPanelPipeline } = buildLightPipelines();
+
     builder.add_value(GLib.Variant.new_dict_entry(vStr('pipeline_liquid_glass_dark'), darkPipeline));
     builder.add_value(GLib.Variant.new_dict_entry(vStr('pipeline_liquid_glass_panel_dark'), panelPipeline));
+    builder.add_value(GLib.Variant.new_dict_entry(vStr('pipeline_liquid_glass_light'), lightPipeline));
+    builder.add_value(GLib.Variant.new_dict_entry(vStr('pipeline_liquid_glass_panel_light'), lightPanelPipeline));
     root.set_value('pipelines', builder.end());
 
     const sub = name => {
@@ -456,8 +636,9 @@ export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
     if (dock) {
         dock.set_string('pipeline', 'pipeline_liquid_glass_dark');
         dock.set_string('pipeline-dark', 'pipeline_liquid_glass_dark');
-        dock.set_string('pipeline-light', 'pipeline_liquid_glass');
+        dock.set_string('pipeline-light', 'pipeline_liquid_glass_light');
         dock.set_boolean('pipeline-auto-mode', true);
+        dock.set_int('style-dash-to-dock', 2);
     }
 
     const panel = sub('panel');
@@ -465,9 +646,12 @@ export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
         panel.set_int('rounded-corners', 0);
         panel.set_int('corner-radius', rmsSettings.get_int('panel-corner-radius'));
         panel.set_boolean('override-background-dynamically', false);
+        panel.set_boolean('unblur-in-overview', false);
+        panel.set_boolean('force-light-text', false);
+        panel.set_boolean('match-theme-in-overview', false);
         panel.set_string('pipeline', 'pipeline_liquid_glass_panel_dark');
         panel.set_string('pipeline-dark', 'pipeline_liquid_glass_panel_dark');
-        panel.set_string('pipeline-light', 'pipeline_liquid_glass');
+        panel.set_string('pipeline-light', 'pipeline_liquid_glass_panel_light');
         panel.set_boolean('pipeline-auto-mode', true);
     }
 
@@ -476,8 +660,17 @@ export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
         popup.set_boolean('blur-submenus', false);
         popup.set_string('pipeline', 'pipeline_liquid_glass_dark');
         popup.set_string('pipeline-dark', 'pipeline_liquid_glass_dark');
-        popup.set_string('pipeline-light', 'pipeline_liquid_glass');
+        popup.set_string('pipeline-light', 'pipeline_liquid_glass_light');
         popup.set_boolean('pipeline-auto-mode', true);
+        popup.set_int('style-popup', 2);
+    }
+
+    const overview = sub('overview');
+    if (overview) {
+        overview.set_string('pipeline-dark', 'pipeline_default');
+        overview.set_string('pipeline-light', 'pipeline_default_light');
+        overview.set_boolean('pipeline-auto-mode', true);
+        overview.set_int('style-components', 3);
     }
 
     for (const comp of ['appfolder', 'screenshot', 'coverflow-alt-tab', 'window-list']) {
@@ -486,8 +679,10 @@ export function syncBlurMyShell(rmsSettings, resolvedTier = null) {
             continue;
         s.set_string('pipeline', 'pipeline_liquid_glass_dark');
         s.set_string('pipeline-dark', 'pipeline_liquid_glass_dark');
-        s.set_string('pipeline-light', 'pipeline_liquid_glass');
+        s.set_string('pipeline-light', 'pipeline_liquid_glass_light');
         s.set_boolean('pipeline-auto-mode', true);
+        if (comp === 'appfolder')
+            s.set_int('style-dialogs', 2);
     }
 
     applyBlurMyShellTier(tier);

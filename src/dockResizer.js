@@ -115,6 +115,7 @@ function getDockPosition(dockSettings, backend) {
 export class DockResizer {
     constructor(settings) {
         this._settings = settings;
+        this._ifaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
         this._uiGroupSignals = [];
         this._attachedBoxes = new Map(); // boxActor -> { container, backend, dockSettings, signalIds, bgActor, bgStyleSignalId, origCursorType }
         this._hoveredSep = null;
@@ -525,16 +526,19 @@ export class DockResizer {
             return;
 
         const style = typeof bg.get_style === 'function' ? (bg.get_style() || '') : (bg.style || '');
+        const isLight = (this._ifaceSettings?.get_string('color-scheme') ?? 'prefer-dark') !== 'prefer-dark';
+        const rgb = isLight ? '0, 0, 0' : '255, 255, 255';
         const borderOpacity = Math.max(0, Math.min(0.25, this._settings.get_double('panel-border-opacity'))).toFixed(3);
-        const desiredBorder = `border: 1px solid rgba(255, 255, 255, ${borderOpacity}) !important;`;
+        const desiredBorder = `border: 1px solid rgba(${rgb}, ${borderOpacity}) !important;`;
 
         let nextStyle = style;
+        const borderRe = /border:\s*1px solid rgba\((?:255,\s*255,\s*255|0,\s*0,\s*0),\s*[\d.]+\)\s*!important;/;
         if (style.includes('border: none !important;'))
             nextStyle = style.replace('border: none !important;', desiredBorder);
         else if (style.includes('border: none;'))
             nextStyle = style.replace('border: none;', desiredBorder);
-        else if (/border:\s*1px solid rgba\(255,\s*255,\s*255,\s*[\d.]+\)\s*!important;/.test(style))
-            nextStyle = style.replace(/border:\s*1px solid rgba\(255,\s*255,\s*255,\s*[\d.]+\)\s*!important;/, desiredBorder);
+        else if (borderRe.test(style))
+            nextStyle = style.replace(borderRe, desiredBorder);
         else
             return;
 
@@ -797,5 +801,6 @@ export class DockResizer {
             }
         }
         this._uiGroupSignals = [];
+        this._ifaceSettings = null;
     }
 }

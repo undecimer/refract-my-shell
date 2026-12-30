@@ -18,6 +18,143 @@ export class FloatingPanel {
         this._realigning = false;
         this._lastHealMs = 0;
         this._watchersAttached = false;
+        this._bmsConnections = [];
+        this._bmsWatchedContainers = new WeakSet();
+        this._bmsHandoffActors = new Set();
+        this._bmsSharpActors = new Set();
+    }
+
+    _connectBms(actor, signal, callback) {
+        if (!actor || typeof actor.connect !== 'function')
+            return;
+        try {
+            const id = actor.connect(signal, callback);
+            this._bmsConnections.push({ actor, id });
+        } catch (_e) {
+            // Non-fatal
+        }
+    }
+
+    _watchContainerOnce(actor, callback) {
+        if (!actor || this._bmsWatchedContainers.has(actor))
+            return;
+        this._bmsWatchedContainers.add(actor);
+        this._connectBms(actor, 'child-added', callback);
+    }
+
+    _findChildByName(parent, name) {
+        if (!parent || typeof parent.get_children !== 'function')
+            return null;
+        return parent.get_children().find(c => c.get_name?.() === name) ?? null;
+    }
+
+    _suppressBmsActor(actor, trackedSet, shouldSuppressFn) {
+        if (!actor)
+            return;
+        if (!trackedSet.has(actor)) {
+            trackedSet.add(actor);
+            this._connectBms(actor, 'destroy', () => {
+                trackedSet.delete(actor);
+            });
+        }
+        if (!this._bmsWatchedContainers.has(actor)) {
+            this._bmsWatchedContainers.add(actor);
+            this._connectBms(actor, 'notify::opacity', () => {
+                const target = shouldSuppressFn() ? 0 : 255;
+                if (actor.opacity !== target)
+                    actor.opacity = target;
+            });
+        }
+        const target = shouldSuppressFn() ? 0 : 255;
+        if (actor.opacity !== target)
+            actor.opacity = target;
+    }
+
+    _syncBmsOverviewClip() {
+        if (!this._applied)
+            return;
+
+        const panelBox = Main.layoutManager?.panelBox;
+        if (panelBox) {
+            this._watchContainerOnce(panelBox, () => this._syncBmsOverviewClip());
+            const bgGroup = this._findChildByName(panelBox, 'bms-panel-backgroundgroup');
+            if (bgGroup) {
+                this._watchContainerOnce(bgGroup, () => this._syncBmsOverviewClip());
+                const bgWidget = this._findChildByName(bgGroup, 'bms-panel-blurred-widget');
+                if (bgWidget) {
+                    this._watchContainerOnce(bgWidget, () => this._syncBmsOverviewClip());
+                    const children = bgWidget.get_children();
+                    const contentActor = children.find(c => c._bms_live_input === true) ?? null;
+
+                    if (contentActor && !this._bmsWatchedContainers.has(contentActor)) {
+                        this._bmsWatchedContainers.add(contentActor);
+                        this._connectBms(contentActor, 'notify::opacity', () => this._syncBmsOverviewClip());
+                    }
+
+                    for (const child of children) {
+                        if (child.get_name?.() !== 'bms-panel-overview-handoff')
+                            continue;
+                        this._suppressBmsActor(
+                            child,
+                            this._bmsHandoffActors,
+                            () => this._applied && (!contentActor || contentActor.opacity >= 250)
+                        );
+                    }
+                }
+            }
+        }
+
+        const overviewGroup = Main.layoutManager?.overviewGroup;
+        if (overviewGroup) {
+            this._watchContainerOnce(overviewGroup, () => this._syncBmsOverviewClip());
+            const ovBgs = this._findChildByName(overviewGroup, 'bms-overview-backgrounds');
+            if (ovBgs) {
+                this._watchContainerOnce(ovBgs, () => this._syncBmsOverviewClip());
+                const backdrops = this._findChildByName(ovBgs, 'bms-overview-panel-backdrops');
+                if (backdrops) {
+                    this._watchContainerOnce(backdrops, () => this._syncBmsOverviewClip());
+                    for (const child of backdrops.get_children()) {
+                        if (child.get_name?.() !== 'bms-overview-panel-wallpaper')
+                            continue;
+                        this._suppressBmsActor(
+                            child,
+                            this._bmsSharpActors,
+                            () => this._applied
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    _cleanupBmsOverviewClip() {
+        for (const { actor, id } of this._bmsConnections) {
+            try {
+                actor.disconnect(id);
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+        this._bmsConnections = [];
+        this._bmsWatchedContainers = new WeakSet();
+
+        for (const actor of this._bmsHandoffActors) {
+            try {
+                actor.opacity = 255;
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+        this._bmsHandoffActors.clear();
+
+        for (const actor of this._bmsSharpActors) {
+            try {
+                actor.opacity = 255;
+            } catch (_e) {
+                // Already destroyed
+            }
+        }
+        this._bmsSharpActors.clear();
     }
 
     _attachWatchers() {
@@ -47,16 +184,25 @@ export class FloatingPanel {
         const panelBox = Main.layoutManager?.panelBox;
         if (panelBox) {
             this._panelYId = panelBox.connect('notify::y', () => {
+                this._syncBmsOverviewClip();
                 if (this._realigning)
                     return;
                 const mon = Main.layoutManager?.primaryMonitor;
                 if (mon && panelBox.y > mon.y + 1)
                     this._scheduleRealign(150);
             });
+            this._connectBms(panelBox, 'notify::position', () => this._syncBmsOverviewClip());
         }
+
+        if (Main.overview) {
+            for (const sig of ['showing', 'shown', 'hiding', 'hidden'])
+                this._connectBms(Main.overview, sig, () => this._syncBmsOverviewClip());
+        }
+        this._syncBmsOverviewClip();
     }
 
     _detachWatchers() {
+        this._cleanupBmsOverviewClip();
         if (this._realignTimerId) {
             GLib.source_remove(this._realignTimerId);
             this._realignTimerId = 0;
@@ -167,6 +313,7 @@ export class FloatingPanel {
         } else if (enabled) {
             this._syncPanelCorners(true);
             this._attachWatchers();
+            this._syncBmsOverviewClip();
             Main.layoutManager.panelBox.queue_relayout();
             this._scheduleRealign(250);
         }
