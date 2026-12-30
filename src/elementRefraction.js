@@ -459,15 +459,24 @@ export class ElementRefraction {
                 this._markSubmenuSkip(actor, skipSubmenus);
 
             if (hasClass(actor, 'quick-toggle')) {
-                const parent = actor.get_parent?.();
-                const isSplit = hasClass(parent, 'quick-toggle-has-menu');
+                // In GNOME Shell 51, QuickMenuToggle wraps an intermediate St.BoxLayout
+                // around .quick-toggle, .quick-toggle-separator, and .quick-toggle-menu-button.
+                let splitHost = null;
+                let anc = actor.get_parent?.();
+                for (let depth = 0; depth < 3 && anc; depth++) {
+                    if (hasClass(anc, 'quick-toggle-has-menu')) {
+                        splitHost = anc;
+                        break;
+                    }
+                    anc = anc.get_parent?.();
+                }
                 const applyToggleEffect = enabled => {
-                    if (isSplit) {
+                    if (splitHost) {
                         this._detachEffect(actor);
                         if (enabled && hasPseudo(actor, 'checked'))
-                            this._attachEffect(parent, 999);
+                            this._attachEffect(splitHost, 999);
                         else
-                            this._detachEffect(parent);
+                            this._detachEffect(splitHost);
                     } else {
                         if (enabled && hasPseudo(actor, 'checked'))
                             this._attachEffect(actor, 999);
@@ -483,8 +492,8 @@ export class ElementRefraction {
                     });
                     this._connect(actor, 'destroy', () => {
                         this._effects.delete(actor);
-                        if (isSplit)
-                            this._detachEffect(parent);
+                        if (splitHost)
+                            this._detachEffect(splitHost);
                         this._watchedActors.delete(actor);
                     });
                 }

@@ -397,7 +397,7 @@ ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button,
     background-gradient-start: ${menuOffStart} !important;
     background-gradient-end: ${menuOffEnd} !important;
     border: 1px solid ${offBorder} !important;
-    border-left: 1px solid ${menuOffLeft} !important;
+    border-left: none !important;
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) * 0.92, 0, 0.6))}) !important;
     transition-duration: 140ms;
 }
@@ -407,7 +407,6 @@ ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover,
     background-gradient-start: ${menuOffHoverStart} !important;
     background-gradient-end: ${menuOffHoverEnd} !important;
     border-color: ${offHoverBorder} !important;
-    border-left-color: ${menuOffHoverLeft} !important;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) * 0.7, 0, 0.45))}) !important;
 }
 
@@ -416,6 +415,13 @@ ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active
     background-gradient-start: ${offActiveStart} !important;
     background-gradient-end: ${offActiveEnd} !important;
     box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) + 0.06, 0, 0.65))}) !important;
+}
+
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-separator,
+.quick-settings .quick-toggle-has-menu .quick-toggle-separator {
+    width: 1px !important;
+    margin: 1px 0 !important;
+    background-color: ${menuOffLeft} !important;
 }
 
 /* === ON Toggles: Raised Backlit Translucent Accent Glass Keys === */
@@ -468,7 +474,7 @@ ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checke
     background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentTransparentizeStart, 2)}) !important;
     background-gradient-end: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeEnd, 2)}) !important;
     border: 1px solid st-transparentize(st-lighten(-st-accent-color, 18%), 0.74) !important;
-    border-left: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-left: none !important;
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }
 
@@ -478,8 +484,14 @@ ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checke
     background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 10%), ${fmt(accentHoverStart, 2)}) !important;
     background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 3%), ${fmt(accentHoverEnd, 2)}) !important;
     border-color: st-transparentize(st-lighten(-st-accent-color, 24%), 0.66) !important;
-    border-left-color: rgba(255, 255, 255, 0.20) !important;
     box-shadow: 0 2px 6px st-transparentize(-st-accent-color, ${fmt(clamp(accentGlowAlpha - 0.06, 0.45, 0.88), 2)}) !important;
+}
+
+${bgCls} .quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator,
+.quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator {
+    width: 1px !important;
+    margin: 1px 0 !important;
+    background-color: rgba(255, 255, 255, 0.22) !important;
 }
 
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,

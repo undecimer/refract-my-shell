@@ -116,23 +116,30 @@ export const GlassRefractionEffect = GObject.registerClass({
         if (this._cachedShadowPad !== null)
             return this._cachedShadowPad;
 
+        const findOuterShadow = (widget, depth = 0) => {
+            if (!widget || depth > 2)
+                return null;
+            if (widget instanceof St.Widget) {
+                const s = widget.get_theme_node?.()?.get_box_shadow?.();
+                if (s && !s.inset)
+                    return s;
+            }
+            if (depth === 2 || typeof widget.get_children !== 'function')
+                return null;
+            for (const child of widget.get_children()) {
+                if (!child?.visible)
+                    continue;
+                const found = findOuterShadow(child, depth + 1);
+                if (found)
+                    return found;
+            }
+            return null;
+        };
+
         const pad = { left: 0, right: 0, top: 0, bottom: 0 };
         try {
-            let shadow = actor instanceof St.Widget
-                ? actor.get_theme_node?.()?.get_box_shadow?.()
-                : null;
-            if (!shadow && typeof actor?.get_children === 'function') {
-                for (const child of actor.get_children()) {
-                    if (child?.visible && child instanceof St.Widget) {
-                        const childShadow = child.get_theme_node?.()?.get_box_shadow?.();
-                        if (childShadow && !childShadow.inset) {
-                            shadow = childShadow;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (shadow && !shadow.inset) {
+            const shadow = findOuterShadow(actor, 0);
+            if (shadow) {
                 const blur = Math.max(0, shadow.blur || 0);
                 const spread = Math.max(0, shadow.spread || 0);
                 const xoff = shadow.xoffset || 0;
