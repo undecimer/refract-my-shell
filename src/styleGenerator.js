@@ -44,9 +44,9 @@ export function buildCss(cfg) {
     const panelBgAlpha = clamp(cfg.panelBackgroundOpacity ?? 0.92, 0.0, 1.0);
     const panelBgRgb = isLight ? '246, 246, 250' : '24, 24, 28';
     const panelBorderRgba = isLight
-        ? `rgba(0, 0, 0, ${fmt(clamp(panelBorder * 0.85, 0, 0.22))})`
+        ? `rgba(255, 255, 255, ${fmt(clamp(panelBorder * 3.8, 0.35, 0.65))})`
         : `rgba(255, 255, 255, ${fmt(panelBorder)})`;
-    const panelShadowAlpha = isLight ? clamp(shadow * 0.65, 0, 0.30) : clamp(shadow + 0.02, 0, 0.45);
+    const panelShadowAlpha = isLight ? clamp(shadow * 0.70, 0.10, 0.24) : clamp(shadow + 0.02, 0, 0.45);
     const panelBgRule = cfg.panelFallbackBackground !== false
         ? `\n    background-color: rgba(${panelBgRgb}, ${fmt(panelBgAlpha)}) !important;`
         : '';
@@ -98,6 +98,15 @@ export function buildCss(cfg) {
 #panel.${STYLE_CLASS_FLOATING} .panel-button.screen-sharing-indicator,
 #panel.${STYLE_CLASS_FLOATING}:overview .panel-button.screen-sharing-indicator {
     color: #ffffff !important;
+}
+
+StWidget#DhruvaBackground.light-dash.plank-like-dock-bg,
+#DhruvaBackground.light-dash.plank-like-dock-bg,
+StWidget.light-dash.plank-like-dock-bg,
+StWidget.light-dash .dash-background,
+#dashtodockContainer #dash.light-dash .dash-background {
+    border: 1px solid ${panelBorderRgba} !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, ${fmt(clamp(shadow * 0.75, 0.10, 0.24))}) !important;
 }` : '';
         sections.push(`/* === Floating Top Bar Pill (Parent Frame) === */
 #panel.${STYLE_CLASS_FLOATING} {

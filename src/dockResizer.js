@@ -695,7 +695,12 @@ export class DockResizer {
                 return Clutter.EVENT_STOP;
             }
             if (type === Clutter.EventType.BUTTON_RELEASE || type === Clutter.EventType.TOUCH_END) {
-                this._endDrag(false);
+                const isPrimaryRelease = type === Clutter.EventType.TOUCH_END
+                    || ev.get_button() === Clutter.BUTTON_PRIMARY;
+                if (isPrimaryRelease) {
+                    this._endDrag(false);
+                    return Clutter.EVENT_STOP;
+                }
                 return Clutter.EVENT_PROPAGATE;
             }
             if (type === Clutter.EventType.MOTION) {
@@ -910,9 +915,11 @@ export class DockResizer {
 
         const style = typeof bg.get_style === 'function' ? (bg.get_style() || '') : (bg.style || '');
         const isLight = (this._ifaceSettings?.get_string('color-scheme') ?? 'prefer-dark') !== 'prefer-dark';
-        const rgb = isLight ? '0, 0, 0' : '255, 255, 255';
-        const borderOpacity = Math.max(0, Math.min(0.25, this._settings.get_double('panel-border-opacity'))).toFixed(3);
-        const desiredBorder = `border: 1px solid rgba(${rgb}, ${borderOpacity}) !important;`;
+        const rawBorderOpacity = Math.max(0, Math.min(0.25, this._settings.get_double('panel-border-opacity')));
+        const borderOpacity = isLight
+            ? Math.max(0.35, Math.min(0.65, rawBorderOpacity * 3.8)).toFixed(3)
+            : rawBorderOpacity.toFixed(3);
+        const desiredBorder = `border: 1px solid rgba(255, 255, 255, ${borderOpacity}) !important;`;
 
         let nextStyle = style;
         const borderRe = /border:\s*1px solid rgba\((?:255,\s*255,\s*255|0,\s*0,\s*0),\s*[\d.]+\)\s*!important;/;

@@ -397,24 +397,25 @@ export function applyBlurMyShellTier(tier) {
 function buildLightPipelines() {
     const lightPipeline = makePipeline('Liquid Glass (Light)', [
         vEffect('luminosity', 'effect_liquid_glass_light_luminosity', {
-            brightness_multiplicator: vDbl(1.06),
-            saturation_multiplicator: vDbl(1.12),
+            brightness_multiplicator: vDbl(1.04),
+            saturation_multiplicator: vDbl(1.06),
         }),
-        vEffect('refraction', 'effect_liquid_glass_light_refraction', {
-            strength: vDbl(0.85),
+        vEffect('refraction', 'effect_liquid_glass_light_refraction_v2', {
+            strength: vDbl(0.82),
             blur_radius: vDbl(7.5),
             edge_size: vDbl(38.0),
             rim_width: vDbl(5.0),
             reach: vDbl(24.0),
             falloff: vDbl(1.55),
             refraction_style: vDbl(0.10),
-            rgb_fringing: vDbl(0.10),
-            gloss: vDbl(0.72),
-            specular_strength: vDbl(0.14),
-            edge_glow: vDbl(0.45),
-            shadow: vDbl(0.12),
-            tint: vDbl(0.46),
-            tint_color: vRgba(0.96, 0.96, 0.98, 1.0),
+            rgb_fringing: vDbl(0.04),
+            gloss: vDbl(0.75),
+            specular_strength: vDbl(0.24),
+            edge_shadow: vDbl(0.0),
+            edge_glow: vDbl(0.08),
+            shadow: vDbl(0.05),
+            tint: vDbl(0.42),
+            tint_color: vRgba(0.98, 0.98, 0.99, 1.0),
         }),
         vEffect('noise', 'effect_liquid_glass_light_noise', {
             noise: vDbl(0.05),
@@ -423,26 +424,26 @@ function buildLightPipelines() {
 
     const lightPanelPipeline = makePipeline('Liquid Glass (Light Panel)', [
         vEffect('luminosity', 'effect_lg_panel_light_luminosity', {
-            brightness_multiplicator: vDbl(1.06),
-            saturation_multiplicator: vDbl(1.12),
+            brightness_multiplicator: vDbl(1.04),
+            saturation_multiplicator: vDbl(1.06),
         }),
-        vEffect('refraction', 'effect_lg_panel_light_refraction', {
-            strength: vDbl(0.85),
+        vEffect('refraction', 'effect_lg_panel_light_refraction_v2', {
+            strength: vDbl(0.82),
             blur_radius: vDbl(7.5),
             edge_size: vDbl(38.0),
             rim_width: vDbl(5.0),
             reach: vDbl(24.0),
             falloff: vDbl(1.55),
             refraction_style: vDbl(0.10),
-            rgb_fringing: vDbl(0.10),
-            gloss: vDbl(0.62),
+            rgb_fringing: vDbl(0.04),
+            gloss: vDbl(0.68),
             fresnel_width: vDbl(0.75),
-            specular_strength: vDbl(0.12),
-            edge_shadow: vDbl(0.08),
-            edge_glow: vDbl(0.45),
-            shadow: vDbl(0.08),
-            tint: vDbl(0.48),
-            tint_color: vRgba(0.96, 0.96, 0.98, 1.0),
+            specular_strength: vDbl(0.22),
+            edge_shadow: vDbl(0.0),
+            edge_glow: vDbl(0.08),
+            shadow: vDbl(0.03),
+            tint: vDbl(0.44),
+            tint_color: vRgba(0.98, 0.98, 0.99, 1.0),
         }),
         vEffect('noise', 'effect_lg_panel_light_noise', {
             noise: vDbl(0.05),
@@ -466,14 +467,15 @@ export function ensureBlurMyShellLightPipelines() {
 
     const root = Gio.Settings.new_full(rootSchema, null, null);
     const existing = root.get_value('pipelines');
-    let hasLight = false;
-    let hasLightPanel = false;
+    let hasLightV2 = false;
+    let hasLightPanelV2 = false;
     for (let i = 0; i < existing.n_children(); i++) {
-        const key = existing.get_child_value(i).get_child_value(0).get_string()[0];
+        const entry = existing.get_child_value(i);
+        const key = entry.get_child_value(0).get_string()[0];
         if (key === 'pipeline_liquid_glass_light')
-            hasLight = true;
+            hasLightV2 = entry.print(false).includes('effect_liquid_glass_light_refraction_v2');
         else if (key === 'pipeline_liquid_glass_panel_light')
-            hasLightPanel = true;
+            hasLightPanelV2 = entry.print(false).includes('effect_lg_panel_light_refraction_v2');
     }
 
     const sub = name => {
@@ -482,7 +484,7 @@ export function ensureBlurMyShellLightPipelines() {
     };
     const panel = sub('panel');
     const needsBindings = Boolean(panel && panel.get_string('pipeline-light') === 'pipeline_liquid_glass');
-    if (hasLight && hasLightPanel && !needsBindings)
+    if (hasLightV2 && hasLightPanelV2 && !needsBindings)
         return false;
 
     const { lightPipeline, lightPanelPipeline } = buildLightPipelines();
