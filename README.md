@@ -24,12 +24,13 @@
   - **ON Quick Settings toggles:** Raised, backlit translucent accent glass keys that automatically follow GNOME's accent color (`-st-accent-color`).
   - **Momentary circular buttons:** Softly raised glass pills in Quick Settings and **Astra Monitor** footer popups.
   - **Recessed subpanels:** Adds `bms-popup-blur-skip` on `.quick-toggle-menu` so Blur my Shell never draws a nested double-rim inside subpanels.
-- **Distinct Stacked Notifications:** Raised frosted-glass cards with configurable corner radius (`18px` default), clean spacing, progressive depth dimming for `:second-in-stack` and `:lower-in-stack` notifications, and tier-aware high-opacity smoked-glass drawer cards (`.message-list .message`, `0.99` in Eco / `0.94` in Quality & Balanced) so stacked notifications never bleed text through each other while floating `.notification-banner` toasts stay translucent over Liquid Glass.
+- **Live Light & Dark Mode Liquid Glass:** Automatically follows GNOME's Dark/Light style across GNOME Shell (`Main.sessionMode.colorScheme`), **Blur my Shell** (`Liquid Glass (Dark)` / `Liquid Glass (Light)` auto-mode pipelines), **Refract my Shell** surfaces & notifications, and **Dhruva** dock/popups.
+- **Distinct Stacked Notifications:** Frosted-glass notification drawer cards balanced against **Blur my Shell**'s Liquid Glass backdrop (with high-opacity Eco/standalone fallbacks so unmasked stacked text never bleeds through), clean `MessageGroupExpanderLayout` stack geometry, uniform circular header pills, and crisp Light Mode header contrast.
 - **First-Class Dhruva Dock Integration:**
   - Routes Dhruva through Blur my Shell's native `DhruvaContainer` Liquid Glass pipeline (both Normal View and Overview) with a clean smoked-glass fallback in Eco mode and suppression of ghost Dash-to-Dock blur in Overview.
   - Opts Dhruva preview, context, and folder popups (`.context-menu-panel`) into Blur my Shell's `bms-popup-blur-target` for matching Liquid Glass refraction.
   - Hides Dhruva's running-app background boxes (`tooltip-opacity = 0`) and locks running-app slot dimensions so opening or closing apps never shifts dock size.
-- **macOS-Style Live Separator Drag-to-Resize:** Drag any dock separator on **Dhruva** or **Dash to Dock** up/down (or left/right on vertical docks) to resize icon size live (`Escape` to cancel), with dynamic screen-fit max sizing and automatic proportional corner radius (`dock-proportional-radius`).
+- **Zero-Rebuild Frame-Synced Live Separator Drag-to-Resize:** Drag any dock separator on **Dhruva** or **Dash to Dock** up/down (or left/right on vertical docks) to resize icon size smoothly at compositor refresh rate via `MOTION` + `Meta.LaterType.BEFORE_REDRAW` in-place resizing (`1px` step, `Escape` to cancel), dynamic screen-fit max sizing, automatic proportional corner radius (`dock-proportional-radius`), and a single GSettings/full-render settle on release.
 - **Optional Per-Element GLSL Refraction:** Lightweight rounded-rectangle SDF optical edge bend, top-biased Fresnel specular rim, and subtle chromatic dispersion for notifications, active top bar pills, and (opt-in) active Quick Settings toggles — with fractional-scaling (`125%` / `133%` / `150%`) UV & alignment fixes and unified `1px` hairline glass borders across the top bar, dock, notifications, and popups.
 - **Automatic GNOME Power-Mode Switching (Default: `auto`) & Manual Overrides:**
   - Watches `org.freedesktop.UPower.PowerProfiles` D-Bus (with `net.hadess.PowerProfiles` & `Gio.PowerProfileMonitor` fallbacks) and live-syncs both Refract my Shell shaders and Blur my Shell (`auto-sync-bms-mode`):
@@ -38,7 +39,7 @@
     - **Power Saver → `eco`:** Opaque Libadwaita smoked-glass top bar & matching standalone dock (`style-dock-fallback`), zero shaders, zero blur (`blur=false`).
   - You can also force `quality`, `balanced`, or `eco` manually anytime in **Refract my Shell → Refraction → Performance mode**.
 - **Analytical SDF Refraction & Paint Optimizations:** Exact analytical rounded-box gradient (no 4-tap finite-difference SDF evaluations), interior early-exit fast path (skips ~80% of interior pixels), cached border-radius lookups, dirty-checked shader uniforms, and automatic FBO release when actors hide or unmap.
-- **Companion Stack Detection & 1-Click Sync:** Built-in **Companion Stack** preferences page that detects installed companion extensions, links directly to `extensions.gnome.org`, and syncs calibrated **Blur my Shell** pipelines, **Hide Top Bar** focused-window intellihide defaults (`enable-active-window = true`), and **Dhruva** dock/popup integration in one click (and works cleanly standalone without Blur my Shell).
+- **Companion Stack Detection, 1-Click Sync & Featured "Decim's Version" Preset:** Built-in **Companion Stack** preferences page that detects installed companion extensions, links directly to `extensions.gnome.org`, syncs calibrated **Blur my Shell** (Dark & Light) pipelines, **Hide Top Bar** focused-window intellihide defaults, and **Dhruva** dock/popup integration in one click — plus the featured **Decim's Version** expander card that installs any missing extensions from the curated 11-extension stack and applies portable desktop/laptop settings (`performance-profile = 'auto'`, no machine-specific hardware IDs or custom icon paths).
 
 ## Companion Stack
 
@@ -113,9 +114,10 @@ refract-my-shell/
     ├── powerProfile.js           # GNOME PowerProfiles D-Bus watcher & tier resolver
     ├── glassEffect.js            # Safe Clutter.ShaderEffect optical glass effect
     ├── dockGeometry.js           # Pure dock corner-radius & sizing math (shared w/ prefs)
-    ├── dockResizer.js            # Live separator drag-to-resize & Dhruva slot stabilizer
+    ├── dockResizer.js            # Frame-synced live separator drag-to-resize & Dhruva slot stabilizer
     ├── elementRefraction.js      # Tracks notifications, active pill, subpanels, toggles & Dhruva popups
     ├── companionSync.js          # Blur my Shell, Hide Top Bar & Dhruva sync + stack detector
+    ├── decimPreset.js            # "Decim's Version" 1-click 11-extension installer & portable preset
     └── shaders/
         └── glass_refraction.glsl
 ```

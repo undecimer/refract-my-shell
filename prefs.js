@@ -14,6 +14,11 @@ import {
     syncDhruva,
     syncHideTopBar,
 } from './src/companionSync.js';
+import {
+    DECIM_STACK_EXTENSIONS,
+    getDecimStackStatus,
+    installAndApplyDecimPreset,
+} from './src/decimPreset.js';
 import { resolveEffectiveTier } from './src/powerProfile.js';
 
 function getActivePowerProfile() {
@@ -251,6 +256,19 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             if (idx >= 0 && idx < profileValues.length)
                 settings.set_string('performance-profile', profileValues[idx]);
         });
+        const profileChangedId = settings.connect('changed::performance-profile', () => {
+            const next = settings.get_string('performance-profile');
+            const nextIdx = profileValues.indexOf(next);
+            if (nextIdx >= 0 && profileRow.get_selected() !== nextIdx)
+                profileRow.set_selected(nextIdx);
+        });
+        window.connect('destroy', () => {
+            try {
+                settings.disconnect(profileChangedId);
+            } catch (_e) {
+                // Already disconnected
+            }
+        });
         perfGroup.add(profileRow);
         addSwitchRow(
             perfGroup,
@@ -317,10 +335,69 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
         headerGroup.add(headerBox);
         stackPage.add(headerGroup);
 
-        const bmsInstalled = isBlurMyShellInstalled();
-        const htbInstalled = isHideTopBarInstalled();
-        const dhruvaInstalled = isDhruvaInstalled();
-        const anySyncable = bmsInstalled || htbInstalled || dhruvaInstalled;
+        // Featured 1-Click Full-Stack Preset ("Decim's Version")
+        const featuredGroup = makeGroup(
+            'Featured Full-Stack Preset',
+            'One-click setup for Decim’s complete GNOME Liquid Glass desktop across desktop and laptop.'
+        );
+        const decimExpander = new Adw.ExpanderRow({
+            title: "Decim's Version",
+            use_markup: false,
+        });
+        const decimIcon = new Gtk.Image({
+            icon_name: 'starred-symbolic',
+            pixel_size: 24,
+            valign: Gtk.Align.CENTER,
+            css_classes: ['accent'],
+        });
+        decimExpander.add_prefix(decimIcon);
+
+        const decimSuffixBox = new Gtk.Box({
+            orientation: Gtk.Orientation.HORIZONTAL,
+            spacing: 8,
+            valign: Gtk.Align.CENTER,
+        });
+        const decimSpinner = new Gtk.Spinner({
+            visible: false,
+            valign: Gtk.Align.CENTER,
+        });
+        const decimBtn = new Gtk.Button({
+            label: "Apply Decim's Version",
+            valign: Gtk.Align.CENTER,
+            css_classes: ['suggested-action'],
+        });
+        decimSuffixBox.append(decimSpinner);
+        decimSuffixBox.append(decimBtn);
+        decimExpander.add_suffix(decimSuffixBox);
+
+        const decimBadges = new Map();
+        for (const ext of DECIM_STACK_EXTENSIONS) {
+            const row = new Adw.ActionRow({
+                title: ext.name,
+                subtitle: ext.role,
+                use_markup: false,
+            });
+            const badge = new Gtk.Label({
+                valign: Gtk.Align.CENTER,
+                margin_end: 8,
+            });
+            const openBtn = new Gtk.Button({
+                icon_name: 'external-link-symbolic',
+                valign: Gtk.Align.CENTER,
+                tooltip_text: `Open ${ext.name} on extensions.gnome.org`,
+                css_classes: ['flat'],
+            });
+            openBtn.connect('clicked', () => {
+                new Gtk.UriLauncher({ uri: ext.url }).launch(window, null, null);
+            });
+            row.add_suffix(badge);
+            row.add_suffix(openBtn);
+            decimExpander.add_row(row);
+            decimBadges.set(ext.uuid, badge);
+        }
+
+        featuredGroup.add(decimExpander);
+        stackPage.add(featuredGroup);
 
         const syncGroup = makeGroup(
             '1-Click Stack Sync',
@@ -329,15 +406,11 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
 
         const syncAllRow = new Adw.ActionRow({
             title: 'Sync All Detected Companions',
-            subtitle: anySyncable
-                ? 'Configures Blur my Shell, Hide Top Bar, and Dhruva in a single step.'
-                : 'Install Blur my Shell, Hide Top Bar, or Dhruva to enable automatic sync.',
             use_markup: false,
         });
         const syncAllBtn = new Gtk.Button({
             label: 'Sync All',
             valign: Gtk.Align.CENTER,
-            sensitive: anySyncable,
             css_classes: ['suggested-action'],
         });
         syncAllBtn.connect('clicked', () => {
@@ -352,15 +425,11 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
 
         const bmsRow = new Adw.ActionRow({
             title: 'Sync Blur my Shell Pipelines',
-            subtitle: bmsInstalled
-                ? 'Installs Liquid Glass (Dark & Light) pipelines, matches blur mode, and disables popup submenu double-rim.'
-                : 'Blur my Shell (blur-my-shell@aunetx) was not detected.',
             use_markup: false,
         });
         const bmsBtn = new Gtk.Button({
             label: 'Sync',
             valign: Gtk.Align.CENTER,
-            sensitive: bmsInstalled,
         });
         bmsBtn.connect('clicked', () => {
             const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
@@ -373,15 +442,11 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
 
         const htbRow = new Adw.ActionRow({
             title: 'Sync Hide Top Bar (Intellihide)',
-            subtitle: htbInstalled
-                ? 'Auto-hides the floating top bar when a window is maximized and reveals it on hover or overview.'
-                : 'Hide Top Bar (hidetopbar@mathieu.bidon.ca) was not detected.',
             use_markup: false,
         });
         const htbBtn = new Gtk.Button({
             label: 'Sync',
             valign: Gtk.Align.CENTER,
-            sensitive: htbInstalled,
         });
         htbBtn.connect('clicked', () => {
             const result = syncHideTopBar();
@@ -393,15 +458,11 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
 
         const dhruvaRow = new Adw.ActionRow({
             title: 'Sync Dhruva Dock (Liquid Glass)',
-            subtitle: dhruvaInstalled
-                ? 'Calibrates Dhruva blur, unified hairline border, concentric radius, and power-mode tier.'
-                : 'Dhruva (dhruva@narkagni) was not detected.',
             use_markup: false,
         });
         const dhruvaBtn = new Gtk.Button({
             label: 'Sync',
             valign: Gtk.Align.CENTER,
-            sensitive: dhruvaInstalled,
         });
         dhruvaBtn.connect('clicked', () => {
             const tier = resolveEffectiveTier(settings.get_string('performance-profile') || 'auto', getActivePowerProfile());
@@ -420,6 +481,7 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             'Refract my Shell works gracefully alone, or pairs with these extensions for the complete desktop look.'
         );
 
+        const companionBadges = new Map();
         for (const ext of getCompanionStatus()) {
             const row = new Adw.ActionRow({
                 title: ext.name,
@@ -427,10 +489,8 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
                 use_markup: false,
             });
             const badge = new Gtk.Label({
-                label: ext.installed ? 'Installed' : 'Not installed',
                 valign: Gtk.Align.CENTER,
                 margin_end: 8,
-                css_classes: ext.installed ? ['caption-heading', 'success'] : ['caption', 'dim-label'],
             });
             const openBtn = new Gtk.Button({
                 icon_name: 'external-link-symbolic',
@@ -444,9 +504,92 @@ export default class RefractMyShellPreferences extends ExtensionPreferences {
             row.add_suffix(badge);
             row.add_suffix(openBtn);
             extGroup.add(row);
+            companionBadges.set(ext.uuid, badge);
         }
 
         stackPage.add(extGroup);
+
+        const applyBadge = (labelWidget, installed, missingLabel = 'Not installed') => {
+            labelWidget.set_label(installed ? 'Installed' : missingLabel);
+            labelWidget.set_css_classes(installed ? ['caption-heading', 'success'] : ['caption', 'dim-label']);
+        };
+
+        const refreshCompanionUi = () => {
+            const decimStatus = getDecimStackStatus();
+            const missingCount = decimStatus.filter(e => !e.installed).length;
+            const installedCount = decimStatus.length - missingCount;
+            decimExpander.set_subtitle(
+                missingCount > 0
+                    ? `${installedCount}/${decimStatus.length} extensions installed · Installs ${missingCount} missing & applies portable Liquid Glass settings`
+                    : `All ${decimStatus.length} extensions installed · Re-apply portable Liquid Glass settings & auto power mode`
+            );
+            decimBtn.set_label(missingCount > 0 ? 'Install & Apply' : "Apply Decim's Version");
+            for (const ext of decimStatus) {
+                const badge = decimBadges.get(ext.uuid);
+                if (badge)
+                    applyBadge(badge, ext.installed, 'Missing');
+            }
+
+            const bmsInstalled = isBlurMyShellInstalled();
+            const htbInstalled = isHideTopBarInstalled();
+            const dhruvaInstalled = isDhruvaInstalled();
+            const anySyncable = bmsInstalled || htbInstalled || dhruvaInstalled;
+
+            syncAllRow.set_subtitle(anySyncable
+                ? 'Configures Blur my Shell, Hide Top Bar, and Dhruva in a single step.'
+                : 'Install Blur my Shell, Hide Top Bar, or Dhruva to enable automatic sync.');
+            syncAllBtn.set_sensitive(anySyncable);
+
+            bmsRow.set_subtitle(bmsInstalled
+                ? 'Installs Liquid Glass (Dark & Light) pipelines, matches blur mode, and disables popup submenu double-rim.'
+                : 'Blur my Shell (blur-my-shell@aunetx) was not detected.');
+            bmsBtn.set_sensitive(bmsInstalled);
+
+            htbRow.set_subtitle(htbInstalled
+                ? 'Auto-hides the floating top bar when a window is maximized and reveals it on hover or overview.'
+                : 'Hide Top Bar (hidetopbar@mathieu.bidon.ca) was not detected.');
+            htbBtn.set_sensitive(htbInstalled);
+
+            dhruvaRow.set_subtitle(dhruvaInstalled
+                ? 'Calibrates Dhruva blur, unified hairline border, concentric radius, and power-mode tier.'
+                : 'Dhruva (dhruva@narkagni) was not detected.');
+            dhruvaBtn.set_sensitive(dhruvaInstalled);
+
+            for (const ext of getCompanionStatus()) {
+                const badge = companionBadges.get(ext.uuid);
+                if (badge)
+                    applyBadge(badge, ext.installed, 'Not installed');
+            }
+        };
+
+        decimBtn.connect('clicked', () => {
+            decimBtn.set_sensitive(false);
+            decimSpinner.set_visible(true);
+            decimSpinner.start();
+            let isLight = false;
+            try {
+                const iface = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
+                isLight = iface.get_string('color-scheme') !== 'prefer-dark';
+            } catch (_e) {
+                isLight = false;
+            }
+            installAndApplyDecimPreset(settings, {
+                activePowerProfile: getActivePowerProfile(),
+                isLight,
+                onProgress: msg => decimExpander.set_subtitle(msg),
+            }).then(result => {
+                showToast(window, result.message);
+            }).catch(e => {
+                showToast(window, `Decim's Version failed: ${e.message}`);
+            }).finally(() => {
+                decimSpinner.stop();
+                decimSpinner.set_visible(false);
+                decimBtn.set_sensitive(true);
+                refreshCompanionUi();
+            });
+        });
+
+        refreshCompanionUi();
 
         window.add(topBarPage);
         window.add(controlsPage);
