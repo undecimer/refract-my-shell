@@ -12,6 +12,9 @@ const HTB_SCHEMA_ID = 'org.gnome.shell.extensions.hidetopbar';
 const DHRUVA_UUID = 'dhruva@narkagni';
 const DHRUVA_SCHEMA_ID = 'org.gnome.shell.extensions.dhruva';
 
+const ASTRA_UUID = 'monitor@astraext.github.io';
+const ASTRA_SCHEMA_ID = 'org.gnome.shell.extensions.astra-monitor';
+
 export const COMPANION_EXTENSIONS = [
     {
         uuid: BMS_UUID,
@@ -395,13 +398,43 @@ export function applyBlurMyShellTier(tier) {
     };
 }
 
+/**
+ * Syncs Astra Monitor's built-in theme-style ('light' / 'dark') with GNOME's color-scheme.
+ */
+export function applyAstraMonitorTheme(isLight = false) {
+    const source = getExtensionSchemaSource(ASTRA_UUID);
+    if (!source) {
+        return {
+            ok: false,
+            changed: false,
+            themeStyle: isLight ? 'light' : 'dark',
+            message: 'Astra Monitor schema not found.',
+        };
+    }
+    const schema = source.lookup(ASTRA_SCHEMA_ID, true);
+    if (!schema) {
+        return {
+            ok: false,
+            changed: false,
+            themeStyle: isLight ? 'light' : 'dark',
+            message: 'Could not load Astra Monitor schema.',
+        };
+    }
+    const astra = Gio.Settings.new_full(schema, null, null);
+    const themeStyle = isLight ? 'light' : 'dark';
+    const changed = setStringIfChanged(astra, 'theme-style', themeStyle);
+    if (changed)
+        Gio.Settings.sync();
+    return { ok: true, changed, themeStyle };
+}
+
 function buildLightPipelines() {
     const lightPipeline = makePipeline('Liquid Glass (Light)', [
         vEffect('luminosity', 'effect_liquid_glass_light_luminosity', {
-            brightness_multiplicator: vDbl(1.04),
-            saturation_multiplicator: vDbl(1.06),
+            brightness_multiplicator: vDbl(1.06),
+            saturation_multiplicator: vDbl(1.08),
         }),
-        vEffect('refraction', 'effect_liquid_glass_light_refraction_v2', {
+        vEffect('refraction', 'effect_liquid_glass_light_refraction_v3', {
             strength: vDbl(0.82),
             blur_radius: vDbl(7.5),
             edge_size: vDbl(38.0),
@@ -413,10 +446,10 @@ function buildLightPipelines() {
             gloss: vDbl(0.75),
             specular_strength: vDbl(0.24),
             edge_shadow: vDbl(0.0),
-            edge_glow: vDbl(0.08),
-            shadow: vDbl(0.05),
-            tint: vDbl(0.42),
-            tint_color: vRgba(0.98, 0.98, 0.99, 1.0),
+            edge_glow: vDbl(0.10),
+            shadow: vDbl(0.04),
+            tint: vDbl(0.56),
+            tint_color: vRgba(0.97, 0.98, 1.0, 1.0),
         }),
         vEffect('noise', 'effect_liquid_glass_light_noise', {
             noise: vDbl(0.05),
@@ -425,10 +458,10 @@ function buildLightPipelines() {
 
     const lightPanelPipeline = makePipeline('Liquid Glass (Light Panel)', [
         vEffect('luminosity', 'effect_lg_panel_light_luminosity', {
-            brightness_multiplicator: vDbl(1.04),
-            saturation_multiplicator: vDbl(1.06),
+            brightness_multiplicator: vDbl(1.06),
+            saturation_multiplicator: vDbl(1.08),
         }),
-        vEffect('refraction', 'effect_lg_panel_light_refraction_v2', {
+        vEffect('refraction', 'effect_lg_panel_light_refraction_v3', {
             strength: vDbl(0.82),
             blur_radius: vDbl(7.5),
             edge_size: vDbl(38.0),
@@ -441,10 +474,10 @@ function buildLightPipelines() {
             fresnel_width: vDbl(0.75),
             specular_strength: vDbl(0.22),
             edge_shadow: vDbl(0.0),
-            edge_glow: vDbl(0.08),
-            shadow: vDbl(0.03),
-            tint: vDbl(0.44),
-            tint_color: vRgba(0.98, 0.98, 0.99, 1.0),
+            edge_glow: vDbl(0.10),
+            shadow: vDbl(0.02),
+            tint: vDbl(0.52),
+            tint_color: vRgba(0.97, 0.98, 1.0, 1.0),
         }),
         vEffect('noise', 'effect_lg_panel_light_noise', {
             noise: vDbl(0.05),
@@ -468,15 +501,15 @@ export function ensureBlurMyShellLightPipelines() {
 
     const root = Gio.Settings.new_full(rootSchema, null, null);
     const existing = root.get_value('pipelines');
-    let hasLightV2 = false;
-    let hasLightPanelV2 = false;
+    let hasLightV3 = false;
+    let hasLightPanelV3 = false;
     for (let i = 0; i < existing.n_children(); i++) {
         const entry = existing.get_child_value(i);
         const key = entry.get_child_value(0).get_string()[0];
         if (key === 'pipeline_liquid_glass_light')
-            hasLightV2 = entry.print(false).includes('effect_liquid_glass_light_refraction_v2');
+            hasLightV3 = entry.print(false).includes('effect_liquid_glass_light_refraction_v3');
         else if (key === 'pipeline_liquid_glass_panel_light')
-            hasLightPanelV2 = entry.print(false).includes('effect_lg_panel_light_refraction_v2');
+            hasLightPanelV3 = entry.print(false).includes('effect_lg_panel_light_refraction_v3');
     }
 
     const sub = name => {
@@ -485,7 +518,7 @@ export function ensureBlurMyShellLightPipelines() {
     };
     const panel = sub('panel');
     const needsBindings = Boolean(panel && panel.get_string('pipeline-light') === 'pipeline_liquid_glass');
-    if (hasLightV2 && hasLightPanelV2 && !needsBindings)
+    if (hasLightV3 && hasLightPanelV3 && !needsBindings)
         return false;
 
     const { lightPipeline, lightPanelPipeline } = buildLightPipelines();

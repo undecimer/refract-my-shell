@@ -9,6 +9,7 @@ import { ElementRefraction } from './src/elementRefraction.js';
 import { DockResizer } from './src/dockResizer.js';
 import { PowerProfileWatcher, resolveEffectiveTier } from './src/powerProfile.js';
 import {
+    applyAstraMonitorTheme,
     applyBlurMyShellTier,
     applyDhruvaTier,
     ensureBlurMyShellLightPipelines,
@@ -17,6 +18,7 @@ import {
 
 const BMS_UUID = 'blur-my-shell@aunetx';
 const DHRUVA_UUID = 'dhruva@narkagni';
+const ASTRA_UUID = 'monitor@astraext.github.io';
 
 export default class RefractMyShellExtension extends Extension {
     enable() {
@@ -100,6 +102,16 @@ export default class RefractMyShellExtension extends Extension {
         });
         this._refraction?.refresh(tier, isLight);
         this._dockResizer?.refresh();
+
+        if (this._settings.get_boolean('style-astra-monitor')) {
+            try {
+                const astra = Main.extensionManager?.lookup?.(ASTRA_UUID);
+                if (astra && astra.state === 1 /* ENABLED */)
+                    applyAstraMonitorTheme(isLight);
+            } catch (e) {
+                console.warn(`[Refract my Shell] Failed to sync Astra Monitor theme: ${e.message}`);
+            }
+        }
 
         if (this._settings.get_boolean('auto-sync-bms-mode')) {
             try {

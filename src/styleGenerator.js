@@ -52,23 +52,29 @@ export function buildCss(cfg) {
         : '';
 
     const hiStart = isLight
-        ? `rgba(0, 0, 0, ${fmt(panelHi * 0.72)})`
+        ? 'rgba(255, 255, 255, 0.68)'
         : `rgba(255, 255, 255, ${fmt(panelHi)})`;
     const hiEnd = isLight
-        ? `rgba(0, 0, 0, ${fmt(panelHi * 0.28)})`
+        ? 'rgba(255, 255, 255, 0.38)'
         : `rgba(255, 255, 255, ${fmt(panelHi * 0.30)})`;
     const hiHoverStart = isLight
-        ? `rgba(0, 0, 0, ${fmt(panelHi * 0.50)})`
+        ? 'rgba(255, 255, 255, 0.52)'
         : `rgba(255, 255, 255, ${fmt(panelHi * 0.70)})`;
     const hiHoverEnd = isLight
-        ? `rgba(0, 0, 0, ${fmt(panelHi * 0.20)})`
+        ? 'rgba(255, 255, 255, 0.26)'
         : `rgba(255, 255, 255, ${fmt(panelHi * 0.22)})`;
     const hiInset = isLight
-        ? 'rgba(255, 255, 255, 0.55)'
+        ? 'rgba(0, 0, 0, 0.11)'
         : `rgba(255, 255, 255, ${fmt(clamp(panelHi * 1.08, 0, 0.35))})`;
     const hiHoverInset = isLight
-        ? 'rgba(255, 255, 255, 0.45)'
+        ? 'rgba(0, 0, 0, 0.07)'
         : `rgba(255, 255, 255, ${fmt(panelHi * 0.62)})`;
+    const panelHoverShadow = isLight
+        ? `inset 0 0 0 1px ${hiHoverInset}`
+        : `inset 0 1px 1px ${hiHoverInset}`;
+    const panelActiveShadow = isLight
+        ? `inset 0 0 0 1px ${hiInset}`
+        : `inset 0 1px 1px ${hiInset}`;
 
     if (cfg.floatingPanel) {
         const panelR = Math.max(0, Math.round(cfg.panelCornerRadius));
@@ -83,14 +89,14 @@ export function buildCss(cfg) {
 #panel.${STYLE_CLASS_FLOATING}:overview .panel-button .clock,
 #panel.${STYLE_CLASS_FLOATING} .panel-button .system-status-icon,
 #panel.${STYLE_CLASS_FLOATING}:overview .panel-button .system-status-icon {
-    color: #222226 !important;
-    text-shadow: none !important;
+    color: #18181e !important;
+    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.45) !important;
     icon-shadow: none !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING} .panel-button#panelActivities .workspace-dot,
 #panel.${STYLE_CLASS_FLOATING}:overview .panel-button#panelActivities .workspace-dot {
-    background-color: #222226 !important;
+    background-color: #18181e !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING} .panel-button.screen-recording-indicator,
@@ -157,7 +163,7 @@ StWidget.light-dash .dash-background,
     background-gradient-direction: vertical !important;
     background-gradient-start: ${hiHoverStart} !important;
     background-gradient-end: ${hiHoverEnd} !important;
-    box-shadow: inset 0 1px 1px ${hiHoverInset} !important;
+    box-shadow: ${panelHoverShadow} !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING} .panel-button:active,
@@ -168,7 +174,7 @@ StWidget.light-dash .dash-background,
     background-gradient-direction: vertical !important;
     background-gradient-start: ${hiStart} !important;
     background-gradient-end: ${hiEnd} !important;
-    box-shadow: inset 0 1px 1px ${hiInset} !important;
+    box-shadow: ${panelActiveShadow} !important;
 }
 
 #panel.${STYLE_CLASS_FLOATING} .panel-button.clock-display .clock,
@@ -260,47 +266,52 @@ StWidget.light-dash .dash-background,
         const bgCls = isLight ? '.bms-popup-background-light' : '.bms-popup-background-dark';
         const surfCls = isLight ? '.bms-popup-surface-light' : '.bms-popup-surface-dark';
         const astraSel = cfg.styleAstraMonitor
-            ? `,\n${bgCls} .astra-monitor-menu-button-box > StButton,\n${surfCls} .astra-monitor-menu-button-box > StButton,\n.astra-monitor-menu-button-box > StButton`
+            ? `\n.astra-monitor-menu-button-box > StButton,\n${bgCls} .astra-monitor-menu-button-box > StButton,\n${surfCls} .astra-monitor-menu-button-box > StButton,\nStWidget${bgCls} .astra-monitor-menu-button-box > StButton,\nStWidget${surfCls} .astra-monitor-menu-button-box > StButton,`
             : '';
         const astraHoverSel = cfg.styleAstraMonitor
-            ? `,\n${bgCls} .astra-monitor-menu-button-box > StButton:hover,\n${surfCls} .astra-monitor-menu-button-box > StButton:hover,\n.astra-monitor-menu-button-box > StButton:hover`
+            ? `\n.astra-monitor-menu-button-box > StButton:hover,\n${bgCls} .astra-monitor-menu-button-box > StButton:hover,\n${surfCls} .astra-monitor-menu-button-box > StButton:hover,\nStWidget${bgCls} .astra-monitor-menu-button-box > StButton:hover,\nStWidget${surfCls} .astra-monitor-menu-button-box > StButton:hover,`
             : '';
         const astraActiveSel = cfg.styleAstraMonitor
-            ? `,\n${bgCls} .astra-monitor-menu-button-box > StButton:active,\n${surfCls} .astra-monitor-menu-button-box > StButton:active,\n.astra-monitor-menu-button-box > StButton:active`
+            ? `\n.astra-monitor-menu-button-box > StButton:active,\n${bgCls} .astra-monitor-menu-button-box > StButton:active,\n${surfCls} .astra-monitor-menu-button-box > StButton:active,\nStWidget${bgCls} .astra-monitor-menu-button-box > StButton:active,\nStWidget${surfCls} .astra-monitor-menu-button-box > StButton:active,`
+            : '';
+        const astraFocusSel = cfg.styleAstraMonitor
+            ? `\n.astra-monitor-menu-button-box > StButton:focus,\n${bgCls} .astra-monitor-menu-button-box > StButton:focus,\n${surfCls} .astra-monitor-menu-button-box > StButton:focus,\nStWidget${bgCls} .astra-monitor-menu-button-box > StButton:focus,\nStWidget${surfCls} .astra-monitor-menu-button-box > StButton:focus,`
             : '';
 
-        const btnFg = isLight ? 'rgba(24, 24, 28, 0.88)' : 'rgba(255, 255, 255, 0.92)';
-        const btnFgHover = isLight ? 'rgba(18, 18, 22, 0.96)' : 'rgba(255, 255, 255, 0.95)';
-        const toggleOffFg = isLight ? 'rgba(24, 24, 28, 0.86)' : 'rgba(255, 255, 255, 0.86)';
-        const btnBgStart = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.10)';
-        const btnBgEnd = isLight ? 'rgba(255, 255, 255, 0.44)' : 'rgba(255, 255, 255, 0.035)';
-        const btnBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.045)';
-        const btnShadow = isLight ? fmt(clamp(shadow * 0.55, 0, 0.24)) : fmt(shadow);
-        const btnHoverStart = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 255, 255, 0.15)';
-        const btnHoverEnd = isLight ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.06)';
-        const btnHoverBorder = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(255, 255, 255, 0.07)';
-        const btnActiveStart = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(0, 0, 0, 0.12)';
-        const btnActiveEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.06)';
+        const btnFg = isLight ? 'rgba(20, 20, 26, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+        const btnFgHover = isLight ? 'rgba(14, 14, 18, 0.98)' : 'rgba(255, 255, 255, 0.95)';
+        const toggleOffFg = isLight ? 'rgba(20, 20, 26, 0.90)' : 'rgba(255, 255, 255, 0.86)';
+        const toggleOffInsFg = isLight ? 'rgba(24, 24, 30, 0.58)' : 'rgba(255, 255, 255, 0.55)';
+        const btnBg = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.095)';
+        const btnBorder = isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.06)';
+        const btnShadow = isLight ? fmt(clamp(shadow * 0.55, 0, 0.22)) : fmt(shadow);
+        const btnHoverBg = isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(255, 255, 255, 0.155)';
+        const btnHoverBorder = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.09)';
+        const btnActiveBg = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.18)';
         const btnActiveInset = isLight ? fmt(clamp(depth * 0.50, 0, 0.28)) : fmt(clamp(depth + 0.04, 0, 0.65));
 
-        const offStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.24, 0, 0.18))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.55, 0, 0.4))})`;
-        const offEnd = isLight ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.04)';
-        const offBorder = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.035)';
-        const offInset = isLight ? fmt(clamp(depth * 0.40, 0, 0.22)) : fmt(depth);
-        const offHoverStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.16, 0, 0.14))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.28, 0, 0.25))})`;
-        const offHoverEnd = isLight ? 'rgba(255, 255, 255, 0.48)' : 'rgba(255, 255, 255, 0.08)';
-        const offHoverBorder = isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.06)';
-        const offActiveStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.36, 0, 0.24))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.75, 0, 0.5))})`;
-        const offActiveEnd = isLight ? 'rgba(255, 255, 255, 0.26)' : 'rgba(255, 255, 255, 0.03)';
+        const offStart = isLight ? 'rgba(255, 255, 255, 0.34)' : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.55, 0, 0.4))})`;
+        const offEnd = isLight ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.04)';
+        const offBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.035)';
+        const offInset = isLight ? fmt(clamp(depth * 0.34, 0, 0.14)) : fmt(depth);
+        const offHoverStart = isLight ? 'rgba(255, 255, 255, 0.52)' : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.28, 0, 0.25))})`;
+        const offHoverEnd = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.08)';
+        const offHoverBorder = isLight ? 'rgba(0, 0, 0, 0.11)' : 'rgba(255, 255, 255, 0.06)';
+        const offActiveStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.30, 0, 0.20))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.75, 0, 0.5))})`;
+        const offActiveEnd = isLight ? 'rgba(255, 255, 255, 0.38)' : 'rgba(255, 255, 255, 0.03)';
 
-        const menuOffStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.18, 0, 0.15))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.42, 0, 0.35))})`;
-        const menuOffEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.05)';
-        const menuOffLeft = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.055)';
-        const menuOffHoverStart = isLight ? 'rgba(0, 0, 0, 0.04)' : 'rgba(0, 0, 0, 0.05)';
-        const menuOffHoverEnd = isLight ? 'rgba(255, 255, 255, 0.56)' : 'rgba(255, 255, 255, 0.09)';
-        const menuOffHoverLeft = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.085)';
+        const menuOffStart = isLight ? 'rgba(255, 255, 255, 0.38)' : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.42, 0, 0.35))})`;
+        const menuOffEnd = isLight ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 255, 255, 0.05)';
+        const menuOffLeft = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(255, 255, 255, 0.055)';
+        const menuOffHoverStart = isLight ? 'rgba(255, 255, 255, 0.56)' : 'rgba(0, 0, 0, 0.05)';
+        const menuOffHoverEnd = isLight ? 'rgba(255, 255, 255, 0.78)' : 'rgba(255, 255, 255, 0.09)';
 
-        const sliderBg = isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(0, 0, 0, 0.22)';
+        const accentInsAlpha = fmt(clamp(accentTransparentizeEnd + 0.08, 0.16, 0.82), 2);
+        const sliderBg = isLight ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.22)';
+        const sliderActiveBg = isLight ? 'st-transparentize(-st-accent-color, 0.10)' : 'st-transparentize(-st-accent-color, 0.14)';
+        const sliderExtra = isLight
+            ? '\n    -slider-handle-border-width: 1px;\n    -slider-handle-border-color: rgba(0, 0, 0, 0.18);'
+            : '';
         const itemHoverStart = isLight ? 'rgba(0, 0, 0, 0.065)' : 'rgba(255, 255, 255, 0.10)';
         const itemHoverEnd = isLight ? 'rgba(0, 0, 0, 0.025)' : 'rgba(255, 255, 255, 0.035)';
         const itemActiveStart = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.14)';
@@ -308,56 +319,410 @@ StWidget.light-dash .dash-background,
         const itemActiveInset = isLight ? '0.14' : '0.28';
         const sepColor = isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.07)';
 
+        const actionBtnBg = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.11)';
+        const actionBtnHoverBg = isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(255, 255, 255, 0.18)';
+        const actionBtnActiveBg = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.22)';
+        const actionBtnInsFg = isLight ? 'rgba(24, 24, 30, 0.42)' : 'rgba(255, 255, 255, 0.40)';
+        const actionBtnInsBg = isLight ? 'rgba(255, 255, 255, 0.38)' : 'rgba(255, 255, 255, 0.05)';
+
+        const lightSurfaceVeils = (isLight && cfg.effectiveTier !== 'eco') ? `
+
+/* === Light Mode Frosted Glass Surface Veils (Readable over Dark Backdrops) === */
+${bgCls} .modal-dialog,
+${surfCls} .modal-dialog,
+${bgCls} .run-dialog,
+${surfCls} .run-dialog,
+${bgCls} .clipboard-dialog,
+${surfCls} .clipboard-dialog,
+StWidget${bgCls} .modal-dialog,
+StWidget${surfCls} .modal-dialog,
+StWidget${bgCls} .run-dialog,
+StWidget${surfCls} .run-dialog,
+StWidget${bgCls} .clipboard-dialog,
+StWidget${surfCls} .clipboard-dialog {
+    background-color: rgba(246, 248, 253, 0.56) !important;
+    background-gradient-direction: none !important;
+    color: rgba(20, 20, 26, 0.94) !important;
+    border: 1px solid rgba(255, 255, 255, 0.72) !important;
+}
+
+${bgCls} .modal-dialog .message-dialog-title,
+StWidget${bgCls} .modal-dialog .modal-dialog-content-box,
+StWidget${bgCls} .modal-dialog .message-dialog-title,
+StWidget${surfCls} .modal-dialog .message-dialog-title {
+    color: rgba(20, 20, 26, 0.94) !important;
+}
+
+${bgCls} .modal-dialog .message-dialog-description,
+StWidget${bgCls} .modal-dialog .message-dialog-description,
+StWidget${surfCls} .modal-dialog .message-dialog-description {
+    color: rgba(28, 28, 36, 0.80) !important;
+}
+
+${bgCls} .osd-window,
+${surfCls} .osd-window,
+${bgCls} .switcher-list,
+${surfCls} .switcher-list,
+${bgCls} .workspace-switcher,
+${surfCls} .workspace-switcher,
+StWidget${bgCls} .osd-window,
+StWidget${surfCls} .osd-window,
+StWidget${bgCls} .switcher-list,
+StWidget${surfCls} .switcher-list,
+StWidget${bgCls} .workspace-switcher,
+StWidget${surfCls} .workspace-switcher {
+    background-color: rgba(246, 248, 253, 0.44) !important;
+    background-gradient-direction: none !important;
+    color: rgba(20, 20, 26, 0.94) !important;
+    border: 1px solid rgba(255, 255, 255, 0.65) !important;
+}
+
+StWidget${bgCls} .popup-menu-content,
+StWidget${surfCls} .popup-menu-content,
+StWidget${bgCls} .quick-settings,
+StWidget${surfCls} .quick-settings {
+    background-color: rgba(246, 248, 253, 0.24) !important;
+    color: rgba(20, 20, 26, 0.92) !important;
+    border-color: rgba(255, 255, 255, 0.65) !important;
+}
+
+StWidget${bgCls} .popup-menu-content.bms-popup-blur-parent,
+StWidget${surfCls} .popup-menu-content.bms-popup-blur-parent,
+StWidget${bgCls} .quick-settings.bms-popup-blur-parent,
+StWidget${surfCls} .quick-settings.bms-popup-blur-parent {
+    background-color: transparent !important;
+    border-color: transparent !important;
+}` : '';
+
+        const lightAstraCss = (isLight && cfg.styleAstraMonitor) ? `
+
+/* === Light Mode Astra Monitor High-Contrast Labels & Graphs === */
+.astra-monitor-menu-header-centered,
+.astra-monitor-menu-header-small,
+.astra-monitor-menu-header-small-centered,
+.astra-monitor-menu-label,
+.astra-monitor-menu-value,
+.astra-monitor-menu-value-left,
+.astra-monitor-menu-cmd-name,
+.astra-monitor-menu-cmd-name-full,
+.astra-monitor-menu-cmd-usage,
+.astra-monitor-menu-cmd-usage-centered,
+.astra-monitor-menu-mem-usage,
+.astra-monitor-menu-disk-activity,
+.astra-monitor-menu-sensors-name,
+.astra-monitor-menu-sensors-key,
+.astra-monitor-menu-sub-header,
+.astra-monitor-menu-sub-frequency-value,
+.astra-monitor-menu-sub-percentage,
+StWidget${bgCls} .astra-monitor-menu-header-centered,
+StWidget${bgCls} .astra-monitor-menu-header-small,
+StWidget${bgCls} .astra-monitor-menu-header-small-centered,
+StWidget${bgCls} .astra-monitor-menu-label,
+StWidget${bgCls} .astra-monitor-menu-value,
+StWidget${bgCls} .astra-monitor-menu-value-left,
+StWidget${bgCls} .astra-monitor-menu-cmd-name,
+StWidget${bgCls} .astra-monitor-menu-cmd-name-full,
+StWidget${bgCls} .astra-monitor-menu-cmd-usage,
+StWidget${bgCls} .astra-monitor-menu-cmd-usage-centered,
+StWidget${bgCls} .astra-monitor-menu-mem-usage,
+StWidget${bgCls} .astra-monitor-menu-disk-activity,
+StWidget${bgCls} .astra-monitor-menu-sensors-name,
+StWidget${bgCls} .astra-monitor-menu-sensors-key,
+StWidget${bgCls} .astra-monitor-menu-sub-header,
+StWidget${bgCls} .astra-monitor-menu-sub-frequency-value,
+StWidget${bgCls} .astra-monitor-menu-sub-percentage {
+    color: rgba(20, 20, 26, 0.94) !important;
+}
+
+.astra-monitor-menu-key,
+.astra-monitor-menu-key-light,
+.astra-monitor-menu-key-mid,
+.astra-monitor-menu-key-mid-center,
+.astra-monitor-menu-unmonitored,
+.astra-monitor-menu-unmonitored-light,
+.astra-monitor-menu-cmd-description,
+.astra-monitor-menu-sub-key,
+.astra-monitor-menu-sub-core,
+.astra-monitor-menu-sub-offline,
+.astra-monitor-menu-sensors-adapter,
+.astra-monitor-menu-sensors-label,
+.astra-monitor-menu-sensors-icon,
+.astra-monitor-menu-label-warning,
+.astra-monitor-menu-special,
+.astra-monitor-graph-label,
+.astra-monitor-graph-label-light,
+.astra-monitor-graph-label-then,
+.astra-monitor-graph-label-then-light,
+.astra-monitor-graph-label-now,
+.astra-monitor-graph-label-now-light,
+StWidget${bgCls} .astra-monitor-menu-key,
+StWidget${bgCls} .astra-monitor-menu-key-light,
+StWidget${bgCls} .astra-monitor-menu-key-mid,
+StWidget${bgCls} .astra-monitor-menu-key-mid-center,
+StWidget${bgCls} .astra-monitor-menu-unmonitored,
+StWidget${bgCls} .astra-monitor-menu-unmonitored-light,
+StWidget${bgCls} .astra-monitor-menu-cmd-description,
+StWidget${bgCls} .astra-monitor-menu-sub-key,
+StWidget${bgCls} .astra-monitor-menu-sub-core,
+StWidget${bgCls} .astra-monitor-menu-sub-offline,
+StWidget${bgCls} .astra-monitor-menu-sensors-adapter,
+StWidget${bgCls} .astra-monitor-menu-sensors-label,
+StWidget${bgCls} .astra-monitor-menu-sensors-icon,
+StWidget${bgCls} .astra-monitor-menu-label-warning,
+StWidget${bgCls} .astra-monitor-menu-special,
+StWidget${bgCls} .astra-monitor-graph-label,
+StWidget${bgCls} .astra-monitor-graph-label-light,
+StWidget${bgCls} .astra-monitor-graph-label-then,
+StWidget${bgCls} .astra-monitor-graph-label-then-light,
+StWidget${bgCls} .astra-monitor-graph-label-now,
+StWidget${bgCls} .astra-monitor-graph-label-now-light {
+    color: rgba(34, 36, 46, 0.74) !important;
+}
+
+.astra-monitor-graph,
+.astra-monitor-graph-mini,
+.astra-monitor-bars-horizontal,
+.astra-monitor-bars-horizontal-mini,
+.astra-monitor-bars-vertical-mini,
+StWidget${bgCls} .astra-monitor-graph,
+StWidget${bgCls} .astra-monitor-graph-mini,
+StWidget${bgCls} .astra-monitor-bars-horizontal,
+StWidget${bgCls} .astra-monitor-bars-horizontal-mini,
+StWidget${bgCls} .astra-monitor-bars-vertical-mini {
+    border-color: rgba(0, 0, 0, 0.22) !important;
+}
+
+.astra-monitor-bg-light,
+.astra-monitor-bg-dark,
+StWidget${bgCls} .astra-monitor-bg-light,
+StWidget${bgCls} .astra-monitor-bg-dark {
+    background-color: rgba(255, 255, 255, 0.34) !important;
+}` : '';
+
+        // NOTE: libst/libcroco downgrades specificity on comma-separated rules if a lower-specificity
+        // selector follows a higher-specificity one, so always order selectors strictly ascending!
         sections.push(`/* === Physical Liquid Neumorphism: Momentary Round Buttons === */
+${astraSel}
+.quick-slider .button,
+.quick-slider .icon-button,
+.quick-settings .icon-button,
+.quick-settings .quick-settings-system-item .button,
+.quick-settings .quick-settings-system-item .icon-button,
+.quick-settings .quick-settings-system-item .power-item,
+${bgCls} .quick-slider .button,
+${bgCls} .quick-slider .icon-button,
 ${bgCls} .quick-settings .icon-button,
 ${bgCls} .quick-settings .quick-settings-system-item .button,
 ${bgCls} .quick-settings .quick-settings-system-item .icon-button,
 ${bgCls} .quick-settings .quick-settings-system-item .power-item,
-.quick-settings .icon-button,
-.quick-settings .quick-settings-system-item .button,
-.quick-settings .quick-settings-system-item .icon-button,
-.quick-settings .quick-settings-system-item .power-item${astraSel} {
+StWidget${bgCls} .quick-slider .button,
+StWidget${surfCls} .quick-slider .button,
+StWidget${bgCls} .quick-slider .icon-button,
+StWidget${surfCls} .quick-slider .icon-button,
+StWidget${bgCls} .quick-settings .icon-button,
+StWidget${surfCls} .quick-settings .icon-button,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .button,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .button,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .icon-button,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .icon-button,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .power-item,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .power-item {
     color: ${btnFg} !important;
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: ${btnBgStart} !important;
-    background-gradient-end: ${btnBgEnd} !important;
+    background-color: ${btnBg} !important;
+    background-gradient-direction: none !important;
     border: 1px solid ${btnBorder} !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, ${btnShadow}) !important;
     transition-duration: 140ms;
 }
 
+${astraHoverSel}
+.quick-slider .button:hover,
+.quick-slider .icon-button:hover,
+.quick-settings .icon-button:hover,
+.quick-settings .quick-settings-system-item .button:hover,
+.quick-settings .quick-settings-system-item .icon-button:hover,
+.quick-settings .quick-settings-system-item .power-item:hover,
+${bgCls} .quick-slider .button:hover,
+${bgCls} .quick-slider .icon-button:hover,
 ${bgCls} .quick-settings .icon-button:hover,
 ${bgCls} .quick-settings .quick-settings-system-item .button:hover,
 ${bgCls} .quick-settings .quick-settings-system-item .icon-button:hover,
 ${bgCls} .quick-settings .quick-settings-system-item .power-item:hover,
-.quick-settings .icon-button:hover,
-.quick-settings .quick-settings-system-item .button:hover,
-.quick-settings .quick-settings-system-item .icon-button:hover,
-.quick-settings .quick-settings-system-item .power-item:hover${astraHoverSel} {
-    background-gradient-start: ${btnHoverStart} !important;
-    background-gradient-end: ${btnHoverEnd} !important;
+StWidget${bgCls} .quick-slider .button:hover,
+StWidget${surfCls} .quick-slider .button:hover,
+StWidget${bgCls} .quick-slider .icon-button:hover,
+StWidget${surfCls} .quick-slider .icon-button:hover,
+StWidget${bgCls} .quick-settings .icon-button:hover,
+StWidget${surfCls} .quick-settings .icon-button:hover,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .button:hover,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .button:hover,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .icon-button:hover,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .icon-button:hover,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .power-item:hover,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .power-item:hover {
+    color: ${btnFgHover} !important;
+    background-color: ${btnHoverBg} !important;
+    background-gradient-direction: none !important;
     border-color: ${btnHoverBorder} !important;
     box-shadow: 0 1px 4px rgba(0, 0, 0, ${fmt(clamp(Number(btnShadow) + 0.04, 0, 0.5))}) !important;
 }
 
+${astraFocusSel}
+.quick-slider .button:focus,
+.quick-slider .icon-button:focus,
+.quick-settings .icon-button:focus,
+.quick-settings .quick-settings-system-item .button:focus,
+.quick-settings .quick-settings-system-item .icon-button:focus,
+.quick-settings .quick-settings-system-item .power-item:focus,
+${bgCls} .quick-slider .button:focus,
+${bgCls} .quick-slider .icon-button:focus,
+${bgCls} .quick-settings .icon-button:focus,
+${bgCls} .quick-settings .quick-settings-system-item .button:focus,
+${bgCls} .quick-settings .quick-settings-system-item .icon-button:focus,
+${bgCls} .quick-settings .quick-settings-system-item .power-item:focus,
+StWidget${bgCls} .quick-slider .button:focus,
+StWidget${surfCls} .quick-slider .button:focus,
+StWidget${bgCls} .quick-slider .icon-button:focus,
+StWidget${surfCls} .quick-slider .icon-button:focus,
+StWidget${bgCls} .quick-settings .icon-button:focus,
+StWidget${surfCls} .quick-settings .icon-button:focus,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .button:focus,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .button:focus,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .icon-button:focus,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .icon-button:focus,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .power-item:focus,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .power-item:focus {
+    color: ${btnFgHover} !important;
+    background-color: ${btnHoverBg} !important;
+    background-gradient-direction: none !important;
+    box-shadow: inset 0 0 0 2px st-transparentize(-st-accent-color, 0.18) !important;
+}
+
+${astraActiveSel}
+.quick-slider .button:active,
+.quick-slider .icon-button:active,
+.quick-settings .icon-button:active,
+.quick-settings .quick-settings-system-item .button:active,
+.quick-settings .quick-settings-system-item .icon-button:active,
+.quick-settings .quick-settings-system-item .power-item:active,
+${bgCls} .quick-slider .button:active,
+${bgCls} .quick-slider .icon-button:active,
 ${bgCls} .quick-settings .icon-button:active,
 ${bgCls} .quick-settings .quick-settings-system-item .button:active,
 ${bgCls} .quick-settings .quick-settings-system-item .icon-button:active,
 ${bgCls} .quick-settings .quick-settings-system-item .power-item:active,
-.quick-settings .icon-button:active,
-.quick-settings .quick-settings-system-item .button:active,
-.quick-settings .quick-settings-system-item .icon-button:active,
-.quick-settings .quick-settings-system-item .power-item:active${astraActiveSel} {
-    background-gradient-start: ${btnActiveStart} !important;
-    background-gradient-end: ${btnActiveEnd} !important;
+StWidget${bgCls} .quick-slider .button:active,
+StWidget${surfCls} .quick-slider .button:active,
+StWidget${bgCls} .quick-slider .icon-button:active,
+StWidget${surfCls} .quick-slider .icon-button:active,
+StWidget${bgCls} .quick-settings .icon-button:active,
+StWidget${surfCls} .quick-settings .icon-button:active,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .button:active,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .button:active,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .icon-button:active,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .icon-button:active,
+StWidget${bgCls} .quick-settings .quick-settings-system-item .power-item:active,
+StWidget${surfCls} .quick-settings .quick-settings-system-item .power-item:active {
+    background-color: ${btnActiveBg} !important;
+    background-gradient-direction: none !important;
     border-color: ${btnBorder} !important;
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${btnActiveInset}) !important;
 }
 
+/* === Modal Dialog & Notification Action Glass Buttons === */
+.notification-button,
+.modal-dialog .button,
+.modal-dialog .modal-dialog-button-box .modal-dialog-button,
+.message-list-controls .message-list-clear-button,
+StWidget${bgCls} .notification-button,
+StWidget${surfCls} .notification-button,
+StWidget${bgCls} .modal-dialog .button,
+StWidget${surfCls} .modal-dialog .button,
+StWidget${bgCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button,
+StWidget${surfCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button,
+StWidget${bgCls} .message-list-controls .message-list-clear-button,
+StWidget${surfCls} .message-list-controls .message-list-clear-button {
+    color: ${btnFg} !important;
+    background-color: ${actionBtnBg} !important;
+    background-gradient-direction: none !important;
+    border: 1px solid ${btnBorder} !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, ${btnShadow}) !important;
+    transition-duration: 140ms;
+}
+
+.notification-button:hover,
+.modal-dialog .button:hover,
+.modal-dialog .modal-dialog-button-box .modal-dialog-button:hover,
+.message-list-controls .message-list-clear-button:hover,
+StWidget${bgCls} .notification-button:hover,
+StWidget${surfCls} .notification-button:hover,
+StWidget${bgCls} .modal-dialog .button:hover,
+StWidget${surfCls} .modal-dialog .button:hover,
+StWidget${bgCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button:hover,
+StWidget${surfCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button:hover,
+StWidget${bgCls} .message-list-controls .message-list-clear-button:hover,
+StWidget${surfCls} .message-list-controls .message-list-clear-button:hover {
+    color: ${btnFgHover} !important;
+    background-color: ${actionBtnHoverBg} !important;
+    background-gradient-direction: none !important;
+    border-color: ${btnHoverBorder} !important;
+}
+
+.modal-dialog .button:focus,
+.modal-dialog .modal-dialog-button-box .modal-dialog-button:focus,
+.message-list-controls .message-list-clear-button:focus,
+StWidget${bgCls} .modal-dialog .button:focus,
+StWidget${surfCls} .modal-dialog .button:focus,
+StWidget${bgCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button:focus,
+StWidget${surfCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button:focus,
+StWidget${bgCls} .message-list-controls .message-list-clear-button:focus,
+StWidget${surfCls} .message-list-controls .message-list-clear-button:focus {
+    color: ${btnFgHover} !important;
+    background-color: ${actionBtnHoverBg} !important;
+    background-gradient-direction: none !important;
+    box-shadow: inset 0 0 0 2px st-transparentize(-st-accent-color, 0.18) !important;
+}
+
+.notification-button:active,
+.modal-dialog .button:active,
+.modal-dialog .modal-dialog-button-box .modal-dialog-button:active,
+.message-list-controls .message-list-clear-button:active,
+StWidget${bgCls} .notification-button:active,
+StWidget${surfCls} .notification-button:active,
+StWidget${bgCls} .modal-dialog .button:active,
+StWidget${surfCls} .modal-dialog .button:active,
+StWidget${bgCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button:active,
+StWidget${surfCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button:active,
+StWidget${bgCls} .message-list-controls .message-list-clear-button:active,
+StWidget${surfCls} .message-list-controls .message-list-clear-button:active {
+    background-color: ${actionBtnActiveBg} !important;
+    background-gradient-direction: none !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${btnActiveInset}) !important;
+}
+
+.notification-button:insensitive,
+.modal-dialog .button:insensitive,
+.modal-dialog .modal-dialog-button-box .modal-dialog-button:insensitive,
+.message-list-controls .message-list-clear-button:insensitive,
+StWidget${bgCls} .notification-button:insensitive,
+StWidget${surfCls} .notification-button:insensitive,
+StWidget${bgCls} .modal-dialog .button:insensitive,
+StWidget${surfCls} .modal-dialog .button:insensitive,
+StWidget${bgCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button:insensitive,
+StWidget${surfCls} .modal-dialog .modal-dialog-button-box .modal-dialog-button:insensitive,
+StWidget${bgCls} .message-list-controls .message-list-clear-button:insensitive,
+StWidget${surfCls} .message-list-controls .message-list-clear-button:insensitive {
+    color: ${actionBtnInsFg} !important;
+    background-color: ${actionBtnInsBg} !important;
+    background-gradient-direction: none !important;
+    box-shadow: none !important;
+}${lightSurfaceVeils}
+
 /* === OFF Toggles: Recessed Glass Wells === */
+.quick-settings .quick-toggle,
 ${bgCls} .quick-settings .quick-toggle,
-.quick-settings .quick-toggle {
+StWidget${bgCls} .quick-settings .quick-toggle,
+StWidget${surfCls} .quick-settings .quick-toggle {
     color: ${toggleOffFg} !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -368,8 +733,10 @@ ${bgCls} .quick-settings .quick-toggle,
     transition-duration: 140ms;
 }
 
+.quick-settings .quick-toggle:hover,
 ${bgCls} .quick-settings .quick-toggle:hover,
-.quick-settings .quick-toggle:hover {
+StWidget${bgCls} .quick-settings .quick-toggle:hover,
+StWidget${surfCls} .quick-settings .quick-toggle:hover {
     color: ${btnFgHover} !important;
     background-gradient-start: ${offHoverStart} !important;
     background-gradient-end: ${offHoverEnd} !important;
@@ -377,20 +744,35 @@ ${bgCls} .quick-settings .quick-toggle:hover,
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) * 0.75, 0, 0.5))}) !important;
 }
 
+.quick-settings .quick-toggle:active,
 ${bgCls} .quick-settings .quick-toggle:active,
-.quick-settings .quick-toggle:active {
+StWidget${bgCls} .quick-settings .quick-toggle:active,
+StWidget${surfCls} .quick-settings .quick-toggle:active {
     background-gradient-start: ${offActiveStart} !important;
     background-gradient-end: ${offActiveEnd} !important;
     box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) + 0.06, 0, 0.65))}) !important;
 }
 
+.quick-settings .quick-toggle:insensitive,
+${bgCls} .quick-settings .quick-toggle:insensitive,
+StWidget${bgCls} .quick-settings .quick-toggle:insensitive,
+StWidget${surfCls} .quick-settings .quick-toggle:insensitive {
+    color: ${toggleOffInsFg} !important;
+}
+
+.quick-settings .quick-toggle-has-menu .quick-toggle,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle,
-.quick-settings .quick-toggle-has-menu .quick-toggle {
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle {
     border-right: none !important;
 }
 
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button,
-.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button {
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button,
+StWidget${surfCls} .quick-toggle-has-menu .quick-toggle-menu-button,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button {
     color: ${toggleOffFg} !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -402,140 +784,216 @@ ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button,
     transition-duration: 140ms;
 }
 
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover,
-.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover {
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+StWidget${surfCls} .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover {
     background-gradient-start: ${menuOffHoverStart} !important;
     background-gradient-end: ${menuOffHoverEnd} !important;
     border-color: ${offHoverBorder} !important;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) * 0.7, 0, 0.45))}) !important;
 }
 
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active,
-.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active {
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button:active,
+StWidget${surfCls} .quick-toggle-has-menu .quick-toggle-menu-button:active,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:active {
     background-gradient-start: ${offActiveStart} !important;
     background-gradient-end: ${offActiveEnd} !important;
     box-shadow: inset 0 2px 4px rgba(0, 0, 0, ${fmt(clamp(Number(offInset) + 0.06, 0, 0.65))}) !important;
 }
 
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:insensitive,
+${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:insensitive,
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button:insensitive,
+StWidget${surfCls} .quick-toggle-has-menu .quick-toggle-menu-button:insensitive,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:insensitive,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:insensitive {
+    color: ${toggleOffInsFg} !important;
+}
+
+.quick-settings .quick-toggle-has-menu .quick-toggle-separator,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-separator,
-.quick-settings .quick-toggle-has-menu .quick-toggle-separator {
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-separator,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-separator {
     width: 1px !important;
     margin: 1px 0 !important;
     background-color: ${menuOffLeft} !important;
 }
 
 /* === ON Toggles: Raised Backlit Translucent Accent Glass Keys === */
+.quick-settings .quick-toggle:checked,
 ${bgCls} .quick-settings .quick-toggle:checked,
-.quick-settings .quick-toggle:checked {
+StWidget${bgCls} .quick-toggle:checked,
+StWidget${surfCls} .quick-toggle:checked,
+StWidget${bgCls} .quick-settings .quick-toggle:checked,
+StWidget${surfCls} .quick-settings .quick-toggle:checked {
     color: -st-accent-fg-color !important;
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentTransparentizeStart, 2)}) !important;
-    background-gradient-end: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeEnd, 2)}) !important;
+    background-color: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeStart, 2)}) !important;
+    background-gradient-direction: none !important;
     border: 1px solid st-transparentize(st-lighten(-st-accent-color, 18%), 0.74) !important;
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }
 
+.quick-settings .quick-toggle:checked:hover,
+.quick-settings .quick-toggle:hover:checked,
 ${bgCls} .quick-settings .quick-toggle:checked:hover,
 ${bgCls} .quick-settings .quick-toggle:hover:checked,
-.quick-settings .quick-toggle:checked:hover,
-.quick-settings .quick-toggle:hover:checked {
+StWidget${bgCls} .quick-settings .quick-toggle:checked:hover,
+StWidget${bgCls} .quick-settings .quick-toggle:hover:checked,
+StWidget${surfCls} .quick-settings .quick-toggle:checked:hover,
+StWidget${surfCls} .quick-settings .quick-toggle:hover:checked {
     color: -st-accent-fg-color !important;
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 10%), ${fmt(accentHoverStart, 2)}) !important;
-    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 3%), ${fmt(accentHoverEnd, 2)}) !important;
+    background-color: st-transparentize(st-lighten(-st-accent-color, 6%), ${fmt(accentHoverStart, 2)}) !important;
+    background-gradient-direction: none !important;
     border-color: st-transparentize(st-lighten(-st-accent-color, 24%), 0.66) !important;
     box-shadow: 0 2px 6px st-transparentize(-st-accent-color, ${fmt(clamp(accentGlowAlpha - 0.06, 0.45, 0.88), 2)}) !important;
 }
 
+.quick-settings .quick-toggle:checked:active,
+.quick-settings .quick-toggle:active:checked,
 ${bgCls} .quick-settings .quick-toggle:checked:active,
 ${bgCls} .quick-settings .quick-toggle:active:checked,
-.quick-settings .quick-toggle:checked:active,
-.quick-settings .quick-toggle:active:checked {
+StWidget${bgCls} .quick-settings .quick-toggle:checked:active,
+StWidget${bgCls} .quick-settings .quick-toggle:active:checked,
+StWidget${surfCls} .quick-settings .quick-toggle:checked:active,
+StWidget${surfCls} .quick-settings .quick-toggle:active:checked {
     color: -st-accent-fg-color !important;
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: st-transparentize(st-darken(-st-accent-color, 4%), ${fmt(accentActiveStart, 2)}) !important;
-    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentActiveEnd, 2)}) !important;
+    background-color: st-transparentize(st-darken(-st-accent-color, 4%), ${fmt(accentActiveStart, 2)}) !important;
+    background-gradient-direction: none !important;
     box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28) !important;
 }
 
+.quick-settings .quick-toggle:checked:insensitive,
+.quick-settings .quick-toggle:insensitive:checked,
+StWidget${bgCls} .quick-toggle:checked:insensitive,
+StWidget${bgCls} .quick-toggle:insensitive:checked,
+StWidget${bgCls} .quick-settings .quick-toggle:checked:insensitive,
+StWidget${bgCls} .quick-settings .quick-toggle:insensitive:checked,
+StWidget${surfCls} .quick-settings .quick-toggle:checked:insensitive,
+StWidget${surfCls} .quick-settings .quick-toggle:insensitive:checked {
+    color: rgba(255, 255, 255, 0.84) !important;
+    background-color: st-transparentize(-st-accent-color, ${accentInsAlpha}) !important;
+    background-gradient-direction: none !important;
+    border: 1px solid st-transparentize(st-lighten(-st-accent-color, 18%), 0.80) !important;
+    box-shadow: none !important;
+}
+
+.quick-settings .quick-toggle-has-menu .quick-toggle:checked,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle:checked,
-.quick-settings .quick-toggle-has-menu .quick-toggle:checked {
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle:checked,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle:checked {
     border-right: none !important;
 }
 
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked,
-.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked {
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button:checked,
+StWidget${surfCls} .quick-toggle-has-menu .quick-toggle-menu-button:checked,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked {
     color: -st-accent-fg-color !important;
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentTransparentizeStart, 2)}) !important;
-    background-gradient-end: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeEnd, 2)}) !important;
+    background-color: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeStart, 2)}) !important;
+    background-gradient-direction: none !important;
     border: 1px solid st-transparentize(st-lighten(-st-accent-color, 18%), 0.74) !important;
     border-left: none !important;
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }
 
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
-.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover {
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
+StWidget${surfCls} .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover {
     color: -st-accent-fg-color !important;
-    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 10%), ${fmt(accentHoverStart, 2)}) !important;
-    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 3%), ${fmt(accentHoverEnd, 2)}) !important;
+    background-color: st-transparentize(st-lighten(-st-accent-color, 6%), ${fmt(accentHoverStart, 2)}) !important;
+    background-gradient-direction: none !important;
     border-color: st-transparentize(st-lighten(-st-accent-color, 24%), 0.66) !important;
     box-shadow: 0 2px 6px st-transparentize(-st-accent-color, ${fmt(clamp(accentGlowAlpha - 0.06, 0.45, 0.88), 2)}) !important;
 }
 
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:insensitive,
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:insensitive:checked,
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button:checked:insensitive,
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button:insensitive:checked,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:insensitive,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:insensitive:checked,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:insensitive,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:insensitive:checked {
+    color: rgba(255, 255, 255, 0.84) !important;
+    background-color: st-transparentize(-st-accent-color, ${accentInsAlpha}) !important;
+    background-gradient-direction: none !important;
+    border: 1px solid st-transparentize(st-lighten(-st-accent-color, 18%), 0.80) !important;
+    border-left: none !important;
+    box-shadow: none !important;
+}
+
+.quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator,
 ${bgCls} .quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator,
-.quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator {
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu:checked .quick-toggle-separator {
     width: 1px !important;
     margin: 1px 0 !important;
     background-color: rgba(255, 255, 255, 0.22) !important;
 }
 
+.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,
 ${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,
-.quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active {
-    background-gradient-start: st-transparentize(st-darken(-st-accent-color, 4%), ${fmt(accentActiveStart, 2)}) !important;
-    background-gradient-end: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentActiveEnd, 2)}) !important;
+StWidget${bgCls} .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,
+StWidget${surfCls} .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,
+StWidget${bgCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active,
+StWidget${surfCls} .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked:active {
+    background-color: st-transparentize(st-darken(-st-accent-color, 4%), ${fmt(accentActiveStart, 2)}) !important;
+    background-gradient-direction: none !important;
     box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28) !important;
 }
 
 /* === Slider, Calendar Today & Popup Menu Rows === */
+.quick-settings .slider,
 ${bgCls} .quick-settings .slider,
-.quick-settings .slider {
+StWidget${bgCls} .quick-settings .slider,
+StWidget${surfCls} .quick-settings .slider,
+StWidget${bgCls} .quick-settings .slider:hover,
+StWidget${bgCls} .quick-settings .slider:active {
+    color: #ffffff !important;
     -barlevel-background-color: ${sliderBg} !important;
-    -barlevel-active-background-color: st-transparentize(-st-accent-color, 0.14) !important;
+    -barlevel-active-background-color: ${sliderActiveBg} !important;
     -barlevel-border-color: transparent !important;
-    -barlevel-active-border-color: transparent !important;
+    -barlevel-active-border-color: transparent !important;${sliderExtra}
 }
 
+.calendar .calendar-day.calendar-today,
+.calendar .calendar-day.calendar-today:selected,
+.calendar .calendar-day.calendar-today:checked,
 ${bgCls} .calendar .calendar-day.calendar-today,
 ${bgCls} .calendar .calendar-day.calendar-today:selected,
 ${bgCls} .calendar .calendar-day.calendar-today:checked,
-.calendar .calendar-day.calendar-today,
-.calendar .calendar-day.calendar-today:selected,
-.calendar .calendar-day.calendar-today:checked {
+StWidget${bgCls} .calendar .calendar-day.calendar-today,
+StWidget${bgCls} .calendar .calendar-day.calendar-today:selected,
+StWidget${bgCls} .calendar .calendar-day.calendar-today:checked {
     color: -st-accent-fg-color !important;
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentTransparentizeStart, 2)}) !important;
-    background-gradient-end: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeEnd, 2)}) !important;
+    background-color: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeStart, 2)}) !important;
+    background-gradient-direction: none !important;
     border: 1px solid st-transparentize(st-lighten(-st-accent-color, 18%), 0.74) !important;
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }
 
-${bgCls} .popup-menu-item,
-${bgCls} .quick-toggle-menu .popup-menu-item,
 .popup-menu-item,
-.quick-toggle-menu .popup-menu-item {
+.quick-toggle-menu .popup-menu-item,
+${bgCls} .popup-menu-item,
+${bgCls} .quick-toggle-menu .popup-menu-item {
     border-radius: 10px;
 }
 
-${bgCls} .popup-menu-item:hover,
-${bgCls} .quick-toggle-menu .popup-menu-item:hover,
 .popup-menu-item:hover,
-.quick-toggle-menu .popup-menu-item:hover {
+.quick-toggle-menu .popup-menu-item:hover,
+${bgCls} .popup-menu-item:hover,
+${bgCls} .quick-toggle-menu .popup-menu-item:hover {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${itemHoverStart} !important;
@@ -543,10 +1001,10 @@ ${bgCls} .quick-toggle-menu .popup-menu-item:hover,
     box-shadow: none !important;
 }
 
-${bgCls} .popup-menu-item:active,
-${bgCls} .quick-toggle-menu .popup-menu-item:active,
 .popup-menu-item:active,
-.quick-toggle-menu .popup-menu-item:active {
+.quick-toggle-menu .popup-menu-item:active,
+${bgCls} .popup-menu-item:active,
+${bgCls} .quick-toggle-menu .popup-menu-item:active {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${itemActiveStart} !important;
@@ -554,34 +1012,34 @@ ${bgCls} .quick-toggle-menu .popup-menu-item:active,
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${itemActiveInset}) !important;
 }
 
-${bgCls} .popup-separator-menu-item .popup-separator-menu-item-separator,
-.popup-separator-menu-item .popup-separator-menu-item-separator {
+.popup-separator-menu-item .popup-separator-menu-item-separator,
+${bgCls} .popup-separator-menu-item .popup-separator-menu-item-separator {
     background-color: ${sepColor} !important;
-}`);
+}${lightAstraCss}`);
     }
 
     if (cfg.subpanelRecessed) {
         const bgCls = isLight ? '.bms-popup-background-light' : '.bms-popup-background-dark';
         const surfCls = isLight ? '.bms-popup-surface-light' : '.bms-popup-surface-dark';
-        const subStart = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(0, 0, 0, 0.20)';
-        const subEnd = isLight ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.025)';
-        const subBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.04)';
-        const subShadow = isLight ? '0.12' : '0.32';
-        const iconFg = isLight ? 'rgba(24, 24, 28, 0.88)' : 'rgba(255, 255, 255, 0.88)';
-        const iconStart = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(0, 0, 0, 0.16)';
-        const iconEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.04)';
-        const iconBorder = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.035)';
-        const iconShadow = isLight ? '0.12' : '0.28';
+        const subStart = isLight ? 'rgba(255, 255, 255, 0.36)' : 'rgba(0, 0, 0, 0.20)';
+        const subEnd = isLight ? 'rgba(255, 255, 255, 0.56)' : 'rgba(255, 255, 255, 0.025)';
+        const subBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.04)';
+        const subShadow = isLight ? '0.09' : '0.32';
+        const iconFg = isLight ? 'rgba(20, 20, 26, 0.90)' : 'rgba(255, 255, 255, 0.88)';
+        const iconStart = isLight ? 'rgba(255, 255, 255, 0.50)' : 'rgba(0, 0, 0, 0.16)';
+        const iconEnd = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.04)';
+        const iconBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.035)';
+        const iconShadow = isLight ? '0.09' : '0.28';
 
         sections.push(`/* === Recessed Glass Quick Settings Subpanels === */
-StWidget${bgCls} .quick-settings .quick-toggle-menu,
-StWidget${surfCls} .quick-settings .quick-toggle-menu,
-${bgCls} .quick-settings .quick-toggle-menu,
-${surfCls} .quick-settings .quick-toggle-menu,
+.quick-toggle-menu,
+.quick-settings .quick-toggle-menu,
 ${bgCls} .quick-toggle-menu,
 ${surfCls} .quick-toggle-menu,
-.quick-settings .quick-toggle-menu,
-.quick-toggle-menu {
+${bgCls} .quick-settings .quick-toggle-menu,
+${surfCls} .quick-settings .quick-toggle-menu,
+StWidget${bgCls} .quick-settings .quick-toggle-menu,
+StWidget${surfCls} .quick-settings .quick-toggle-menu {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${subStart} !important;
@@ -591,11 +1049,11 @@ ${surfCls} .quick-toggle-menu,
     box-shadow: inset 0 1px 4px rgba(0, 0, 0, ${subShadow}) !important;
 }
 
-StWidget${bgCls} .quick-toggle-menu .header .icon,
-StWidget${surfCls} .quick-toggle-menu .header .icon,
+.quick-toggle-menu .header .icon,
 ${bgCls} .quick-toggle-menu .header .icon,
 ${surfCls} .quick-toggle-menu .header .icon,
-.quick-toggle-menu .header .icon {
+StWidget${bgCls} .quick-toggle-menu .header .icon,
+StWidget${surfCls} .quick-toggle-menu .header .icon {
     color: ${iconFg} !important;
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -605,16 +1063,14 @@ ${surfCls} .quick-toggle-menu .header .icon,
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${iconShadow}) !important;
 }
 
-StWidget${bgCls} .quick-toggle-menu .header .icon.active,
-StWidget${surfCls} .quick-toggle-menu .header .icon.active,
+.quick-toggle-menu .header .icon.active,
 ${bgCls} .quick-toggle-menu .header .icon.active,
 ${surfCls} .quick-toggle-menu .header .icon.active,
-.quick-toggle-menu .header .icon.active {
+StWidget${bgCls} .quick-toggle-menu .header .icon.active,
+StWidget${surfCls} .quick-toggle-menu .header .icon.active {
     color: -st-accent-fg-color !important;
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: st-transparentize(st-lighten(-st-accent-color, 5%), ${fmt(accentTransparentizeStart, 2)}) !important;
-    background-gradient-end: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeEnd, 2)}) !important;
+    background-color: st-transparentize(-st-accent-color, ${fmt(accentTransparentizeStart, 2)}) !important;
+    background-gradient-direction: none !important;
     border: 1px solid st-transparentize(st-lighten(-st-accent-color, 18%), 0.74) !important;
     box-shadow: 0 1px 4px st-transparentize(-st-accent-color, ${fmt(accentGlowAlpha, 2)}) !important;
 }`);
@@ -673,18 +1129,12 @@ ${surfCls} .quick-toggle-menu .header .icon.active,
             ? ecoLowerEnd
             : (isLight ? 'rgba(212, 215, 226, 0.36)' : 'rgba(16, 17, 24, 0.28)');
 
-        const bannerStart = isLight
-            ? (isEco ? 'rgba(252, 252, 255, 0.97)' : 'rgba(252, 252, 255, 0.84)')
-            : (isEco ? `rgba(${42 + lift}, ${42 + lift}, ${50 + lift}, 0.96)` : `rgba(${34 + lift}, ${34 + lift}, ${42 + lift}, 0.78)`);
-        const bannerEnd = isLight
-            ? (isEco ? 'rgba(242, 242, 247, 0.97)' : 'rgba(238, 238, 245, 0.78)')
-            : (isEco ? 'rgba(32, 32, 39, 0.96)' : 'rgba(22, 22, 28, 0.72)');
-        const bannerHoverStart = isLight
-            ? (isEco ? 'rgba(255, 255, 255, 0.99)' : 'rgba(255, 255, 255, 0.90)')
-            : (isEco ? `rgba(${50 + lift}, ${50 + lift}, ${59 + lift}, 0.98)` : `rgba(${44 + lift}, ${44 + lift}, ${54 + lift}, 0.84)`);
-        const bannerHoverEnd = isLight
-            ? (isEco ? 'rgba(246, 246, 250, 0.99)' : 'rgba(244, 244, 249, 0.84)')
-            : (isEco ? 'rgba(38, 38, 46, 0.98)' : 'rgba(29, 29, 36, 0.78)');
+        const bannerBg = isLight
+            ? (isEco ? 'rgba(250, 250, 254, 0.97)' : 'rgba(248, 249, 254, 0.82)')
+            : (isEco ? `rgba(${38 + liftSoft}, ${38 + liftSoft}, ${46 + liftSoft}, 0.96)` : `rgba(${28 + liftSoft}, ${28 + liftSoft}, ${36 + liftSoft}, 0.76)`);
+        const bannerHoverBg = isLight
+            ? (isEco ? 'rgba(255, 255, 255, 0.99)' : 'rgba(255, 255, 255, 0.88)')
+            : (isEco ? `rgba(${46 + liftSoft}, ${46 + liftSoft}, ${54 + liftSoft}, 0.98)` : `rgba(${38 + liftSoft}, ${38 + liftSoft}, ${48 + liftSoft}, 0.82)`);
 
         const borderRgb = isLight ? '0, 0, 0' : '255, 255, 255';
         const borderScale = isLight ? 0.75 : 1.0;
@@ -692,49 +1142,57 @@ ${surfCls} .quick-toggle-menu .header .icon.active,
         const borderHover = fmt(clamp((panelBorder + 0.05) * borderScale, 0, 0.30));
         const borderSecond = fmt(panelBorder * 0.65 * borderScale);
         const borderLower = fmt(panelBorder * 0.45 * borderScale);
-        const cardFg = isLight ? '\n    color: rgba(24, 24, 28, 0.90) !important;' : '';
+        const cardFg = isLight ? '\n    color: rgba(20, 20, 26, 0.92) !important;' : '';
+        const cardInsetShadow = `inset 0 1px 1px rgba(255, 255, 255, ${isLight ? '0.72' : '0.14'})`;
+        const bannerInsetShadow = `inset 0 1px 1px rgba(255, 255, 255, ${isLight ? '0.68' : '0.16'})`;
         const cardShadow = isLight ? '0.12' : '0.26';
         const secondShadow = isLight ? '0.09' : '0.22';
-        const lowerShadow = isLight ? '0.07' : '0.18';
-        const pillFg = isLight ? 'rgba(24, 24, 28, 0.88)' : 'rgba(255, 255, 255, 0.92)';
-        const closeStart = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.12)';
-        const closeEnd = isLight ? 'rgba(255, 255, 255, 0.44)' : 'rgba(255, 255, 255, 0.04)';
-        const closeHoverStart = isLight ? 'rgba(255, 255, 255, 0.90)' : 'rgba(255, 255, 255, 0.20)';
-        const closeHoverEnd = isLight ? 'rgba(255, 255, 255, 0.64)' : 'rgba(255, 255, 255, 0.09)';
-        const closeActiveStart = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.18)';
-        const closeActiveEnd = isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(255, 255, 255, 0.06)';
-        const closeBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.06)';
-        const closeHoverBorder = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.10)';
-        const evStart = isLight ? 'rgba(0, 0, 0, 0.055)' : 'rgba(0, 0, 0, 0.16)';
-        const evEnd = isLight ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.04)';
-        const evBorder = isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.04)';
-        const evShadow = isLight ? '0.10' : '0.28';
-        const evHoverStart = isLight ? 'rgba(0, 0, 0, 0.035)' : 'rgba(0, 0, 0, 0.08)';
-        const evHoverEnd = isLight ? 'rgba(255, 255, 255, 0.52)' : 'rgba(255, 255, 255, 0.08)';
-        const evHoverBorder = isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.065)';
+        const pillFg = isLight ? 'rgba(20, 20, 26, 0.90)' : 'rgba(255, 255, 255, 0.92)';
+        const closeBg = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.12)';
+        const closeHoverBg = isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.20)';
+        const closeActiveBg = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.20)';
+        const closeBorder = isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.06)';
+        const closeHoverBorder = isLight ? 'rgba(0, 0, 0, 0.13)' : 'rgba(255, 255, 255, 0.10)';
+        const evStart = isLight ? 'rgba(255, 255, 255, 0.38)' : 'rgba(0, 0, 0, 0.16)';
+        const evEnd = isLight ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.04)';
+        const evBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.04)';
+        const evShadow = isLight ? '0.08' : '0.28';
+        const evHoverStart = isLight ? 'rgba(255, 255, 255, 0.54)' : 'rgba(0, 0, 0, 0.08)';
+        const evHoverEnd = isLight ? 'rgba(255, 255, 255, 0.76)' : 'rgba(255, 255, 255, 0.08)';
+        const evHoverBorder = isLight ? 'rgba(0, 0, 0, 0.11)' : 'rgba(255, 255, 255, 0.065)';
 
         const lightNotifTextCss = isLight ? `
 
 /* Light Mode notification header & title contrast (overrides #b2b2b4) */
+.message .message-header,
+.message .message-header .message-header-content .event-time,
 ${bgCls} .message .message-header,
 ${surfCls} .message .message-header,
 ${bgCls} .message .message-header .message-header-content .event-time,
 ${surfCls} .message .message-header .message-header-content .event-time,
-.message .message-header,
-.message .message-header .message-header-content .event-time {
-    color: rgba(34, 34, 40, 0.70) !important;
+StWidget${bgCls} .message .message-header,
+StWidget${surfCls} .message .message-header,
+StWidget${bgCls} .message .message-header .message-header-content .event-time,
+StWidget${surfCls} .message .message-header .message-header-content .event-time {
+    color: rgba(34, 34, 42, 0.74) !important;
 }
 
+.message .message-header .message-header-content .message-source-title,
+.message .message-box .message-content .message-title,
 ${bgCls} .message .message-header .message-header-content .message-source-title,
 ${surfCls} .message .message-header .message-header-content .message-source-title,
 ${bgCls} .message .message-box .message-content .message-title,
 ${surfCls} .message .message-box .message-content .message-title,
-.message .message-header .message-header-content .message-source-title,
-.message .message-box .message-content .message-title {
-    color: rgba(20, 20, 24, 0.94) !important;
+StWidget${bgCls} .message .message-header .message-header-content .message-source-title,
+StWidget${surfCls} .message .message-header .message-header-content .message-source-title,
+StWidget${bgCls} .message .message-box .message-content .message-title,
+StWidget${surfCls} .message .message-box .message-content .message-title {
+    color: rgba(20, 20, 26, 0.94) !important;
 }` : '';
 
         sections.push(`/* === Distinct Frosted-Glass Notification Drawer Cards (Standalone / Eco Fallback) === */
+/* NOTE: Use inset specular shadow (never outer box-shadow) with background-gradient in St,
+ * because St renders a 0-radius rectangular outer shadow when background-gradient is active. */
 .message-list .message {${cardFg}
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
@@ -742,7 +1200,7 @@ ${surfCls} .message .message-box .message-content .message-title,
     background-gradient-end: ${ecoFrontEnd} !important;
     border: 1px solid rgba(${borderRgb}, ${borderFront}) !important;
     border-radius: ${notifR}px !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;
+    box-shadow: ${cardInsetShadow} !important;
 }
 
 .message-list .message:hover,
@@ -753,6 +1211,7 @@ ${surfCls} .message .message-box .message-content .message-title,
     background-gradient-start: ${ecoFrontHoverStart} !important;
     background-gradient-end: ${ecoFrontHoverEnd} !important;
     border-color: rgba(${borderRgb}, ${borderHover}) !important;
+    box-shadow: ${cardInsetShadow} !important;
 }
 
 .message-list .message:second-in-stack {
@@ -761,7 +1220,8 @@ ${surfCls} .message .message-box .message-content .message-title,
     background-gradient-start: ${ecoSecondStart} !important;
     background-gradient-end: ${ecoSecondEnd} !important;
     border: 1px solid rgba(${borderRgb}, ${borderSecond}) !important;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, ${secondShadow}) !important;
+    border-radius: ${notifR}px !important;
+    box-shadow: none !important;
 }
 
 .message-list .message:lower-in-stack {
@@ -770,97 +1230,99 @@ ${surfCls} .message .message-box .message-content .message-title,
     background-gradient-start: ${ecoLowerStart} !important;
     background-gradient-end: ${ecoLowerEnd} !important;
     border: 1px solid rgba(${borderRgb}, ${borderLower}) !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, ${lowerShadow}) !important;
+    border-radius: ${notifR}px !important;
+    box-shadow: none !important;
 }
 
 /* === Blur my Shell Active Notification Drawer Cards (Beats (0,3,0) BMS Rules) === */
-StWidget${bgCls} .datemenu-popover .message-list .message,
-StWidget${surfCls} .datemenu-popover .message-list .message,
 ${bgCls} .datemenu-popover .message-list .message,
 ${surfCls} .datemenu-popover .message-list .message,
 ${bgCls} .message-list .message-notification-group .message,
 ${surfCls} .message-list .message-notification-group .message,
 StWidget${bgCls} .message-list .message,
-StWidget${surfCls} .message-list .message {${cardFg}
+StWidget${surfCls} .message-list .message,
+StWidget${bgCls} .datemenu-popover .message-list .message,
+StWidget${surfCls} .datemenu-popover .message-list .message {${cardFg}
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${bmsFrontStart} !important;
     background-gradient-end: ${bmsFrontEnd} !important;
     border: 1px solid rgba(${borderRgb}, ${borderFront}) !important;
     border-radius: ${notifR}px !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;
+    box-shadow: ${cardInsetShadow} !important;
 }
 
-StWidget${bgCls} .datemenu-popover .message-list .message:hover,
-StWidget${surfCls} .datemenu-popover .message-list .message:hover,
 ${bgCls} .datemenu-popover .message-list .message:hover,
 ${surfCls} .datemenu-popover .message-list .message:hover,
 ${bgCls} .message-list .message-notification-group .message:hover,
 ${surfCls} .message-list .message-notification-group .message:hover,
-StWidget${bgCls} .message-list .message:hover,
-StWidget${surfCls} .message-list .message:hover,
-StWidget${bgCls} .datemenu-popover .message-list .message:focus,
-StWidget${surfCls} .datemenu-popover .message-list .message:focus,
 ${bgCls} .datemenu-popover .message-list .message:focus,
 ${surfCls} .datemenu-popover .message-list .message:focus,
 ${bgCls} .message-list .message-notification-group .message:focus,
 ${surfCls} .message-list .message-notification-group .message:focus,
-StWidget${bgCls} .message-list .message:focus,
-StWidget${surfCls} .message-list .message:focus,
-StWidget${bgCls} .datemenu-popover .message-list .message:active,
-StWidget${surfCls} .datemenu-popover .message-list .message:active,
 ${bgCls} .datemenu-popover .message-list .message:active,
 ${surfCls} .datemenu-popover .message-list .message:active,
 ${bgCls} .message-list .message-notification-group .message:active,
 ${surfCls} .message-list .message-notification-group .message:active,
+StWidget${bgCls} .message-list .message:hover,
+StWidget${surfCls} .message-list .message:hover,
+StWidget${bgCls} .message-list .message:focus,
+StWidget${surfCls} .message-list .message:focus,
 StWidget${bgCls} .message-list .message:active,
-StWidget${surfCls} .message-list .message:active {
+StWidget${surfCls} .message-list .message:active,
+StWidget${bgCls} .datemenu-popover .message-list .message:hover,
+StWidget${surfCls} .datemenu-popover .message-list .message:hover,
+StWidget${bgCls} .datemenu-popover .message-list .message:focus,
+StWidget${surfCls} .datemenu-popover .message-list .message:focus,
+StWidget${bgCls} .datemenu-popover .message-list .message:active,
+StWidget${surfCls} .datemenu-popover .message-list .message:active {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${bmsFrontHoverStart} !important;
     background-gradient-end: ${bmsFrontHoverEnd} !important;
     border-color: rgba(${borderRgb}, ${borderHover}) !important;
+    box-shadow: ${cardInsetShadow} !important;
 }
 
 /* Stacked notification depth cards (BMS active) */
-StWidget${bgCls} .datemenu-popover .message-list .message:second-in-stack,
-StWidget${surfCls} .datemenu-popover .message-list .message:second-in-stack,
 ${bgCls} .datemenu-popover .message-list .message:second-in-stack,
 ${surfCls} .datemenu-popover .message-list .message:second-in-stack,
 ${bgCls} .message-list .message-notification-group .message:second-in-stack,
 ${surfCls} .message-list .message-notification-group .message:second-in-stack,
 StWidget${bgCls} .message-list .message:second-in-stack,
-StWidget${surfCls} .message-list .message:second-in-stack {
+StWidget${surfCls} .message-list .message:second-in-stack,
+StWidget${bgCls} .datemenu-popover .message-list .message:second-in-stack,
+StWidget${surfCls} .datemenu-popover .message-list .message:second-in-stack {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${bmsSecondStart} !important;
     background-gradient-end: ${bmsSecondEnd} !important;
     border: 1px solid rgba(${borderRgb}, ${borderSecond}) !important;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, ${secondShadow}) !important;
+    border-radius: ${notifR}px !important;
+    box-shadow: none !important;
 }
 
-StWidget${bgCls} .datemenu-popover .message-list .message:lower-in-stack,
-StWidget${surfCls} .datemenu-popover .message-list .message:lower-in-stack,
 ${bgCls} .datemenu-popover .message-list .message:lower-in-stack,
 ${surfCls} .datemenu-popover .message-list .message:lower-in-stack,
 ${bgCls} .message-list .message-notification-group .message:lower-in-stack,
 ${surfCls} .message-list .message-notification-group .message:lower-in-stack,
 StWidget${bgCls} .message-list .message:lower-in-stack,
-StWidget${surfCls} .message-list .message:lower-in-stack {
+StWidget${surfCls} .message-list .message:lower-in-stack,
+StWidget${bgCls} .datemenu-popover .message-list .message:lower-in-stack,
+StWidget${surfCls} .datemenu-popover .message-list .message:lower-in-stack {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${bmsLowerStart} !important;
     background-gradient-end: ${bmsLowerEnd} !important;
     border: 1px solid rgba(${borderRgb}, ${borderLower}) !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, ${lowerShadow}) !important;
+    border-radius: ${notifR}px !important;
+    box-shadow: none !important;
 }
 
 /* Standalone floating notification toast banners (fallback without Blur my Shell) */
 .notification-banner {${cardFg}
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: ${bannerStart} !important;
-    background-gradient-end: ${bannerEnd} !important;
+    background-color: ${bannerBg} !important;
+    background-gradient-direction: none !important;
     border: 1px solid rgba(${borderRgb}, ${borderFront}) !important;
     border-radius: ${notifR}px !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;
@@ -868,95 +1330,108 @@ StWidget${surfCls} .message-list .message:lower-in-stack {
 }
 
 .notification-banner:hover {
-    background-gradient-start: ${bannerHoverStart} !important;
-    background-gradient-end: ${bannerHoverEnd} !important;
+    background-color: ${bannerHoverBg} !important;
+    background-gradient-direction: none !important;
     border-color: rgba(${borderRgb}, ${borderHover}) !important;
 }
 
 /* Blur my Shell active floating toast banners: let Liquid Glass shine through cleanly */
-StWidget${bgCls} .notification-banner,
-StWidget${surfCls} .notification-banner,
 ${bgCls} .notification-banner,
-${surfCls} .notification-banner {${cardFg}${isEco ? `
+${surfCls} .notification-banner,
+StWidget${bgCls} .notification-banner,
+StWidget${surfCls} .notification-banner {${cardFg}${isEco ? `
+    background-color: ${bannerBg} !important;
+    background-gradient-direction: none !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;` : `
     background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: ${bannerStart} !important;
-    background-gradient-end: ${bannerEnd} !important;` : `
-    background-color: transparent !important;
-    background-gradient-direction: none !important;`}
+    background-gradient-direction: none !important;
+    box-shadow: ${bannerInsetShadow} !important;`}
     border: 1px solid rgba(${borderRgb}, ${borderFront}) !important;
     border-radius: ${notifR}px !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, ${cardShadow}) !important;
     margin-bottom: 6px !important;
 }
 
-StWidget${bgCls} .notification-banner:hover,
-StWidget${surfCls} .notification-banner:hover,
 ${bgCls} .notification-banner:hover,
-${surfCls} .notification-banner:hover {${isEco ? `
-    background-gradient-start: ${bannerHoverStart} !important;
-    background-gradient-end: ${bannerHoverEnd} !important;` : `
-    background-color: ${isLight ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.08)'} !important;`}
+${surfCls} .notification-banner:hover,
+StWidget${bgCls} .notification-banner:hover,
+StWidget${surfCls} .notification-banner:hover {${isEco ? `
+    background-color: ${bannerHoverBg} !important;
+    background-gradient-direction: none !important;` : `
+    background-color: ${isLight ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.08)'} !important;
+    background-gradient-direction: none !important;`}
     border-color: rgba(${borderRgb}, ${borderHover}) !important;
 }
 
 /* Notification close, expand & collapse circular glass pills (uniform geometry) */
-StWidget${bgCls} .message .message-header .message-close-button,
-StWidget${bgCls} .message .message-header .message-expand-button,
-StWidget${bgCls} .message-notification-group .message-collapse-button,
+.message .message-header .message-close-button,
+.message .message-header .message-expand-button,
+.message-notification-group .message-collapse-button,
 ${bgCls} .message .message-header .message-close-button,
 ${bgCls} .message .message-header .message-expand-button,
 ${bgCls} .message-notification-group .message-collapse-button,
-.message .message-header .message-close-button,
-.message .message-header .message-expand-button,
-.message-notification-group .message-collapse-button {
+StWidget${bgCls} .message .message-header .message-close-button,
+StWidget${bgCls} .message .message-header .message-expand-button,
+StWidget${bgCls} .message-notification-group .message-collapse-button,
+StWidget${surfCls} .message .message-header .message-close-button,
+StWidget${surfCls} .message .message-header .message-expand-button,
+StWidget${surfCls} .message-notification-group .message-collapse-button {
     color: ${pillFg} !important;
     border-radius: 999px !important;
     padding: 5px !important;
     margin: 2px !important;
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: ${closeStart} !important;
-    background-gradient-end: ${closeEnd} !important;
+    background-color: ${closeBg} !important;
+    background-gradient-direction: none !important;
     border: 1px solid ${closeBorder} !important;
     box-shadow: 0 1px 2px rgba(0, 0, 0, ${secondShadow}) !important;
 }
 
-StWidget${bgCls} .message .message-header .message-close-button:hover,
-StWidget${bgCls} .message .message-header .message-expand-button:hover,
-StWidget${bgCls} .message-notification-group .message-collapse-button:hover,
+.message .message-header .message-close-button:hover,
+.message .message-header .message-expand-button:hover,
+.message-notification-group .message-collapse-button:hover,
 ${bgCls} .message .message-header .message-close-button:hover,
 ${bgCls} .message .message-header .message-expand-button:hover,
 ${bgCls} .message-notification-group .message-collapse-button:hover,
-.message .message-header .message-close-button:hover,
-.message .message-header .message-expand-button:hover,
-.message-notification-group .message-collapse-button:hover {
-    background-gradient-start: ${closeHoverStart} !important;
-    background-gradient-end: ${closeHoverEnd} !important;
+StWidget${bgCls} .message .message-header .message-close-button:hover,
+StWidget${bgCls} .message .message-header .message-expand-button:hover,
+StWidget${bgCls} .message-notification-group .message-collapse-button:hover,
+StWidget${surfCls} .message .message-header .message-close-button:hover,
+StWidget${surfCls} .message .message-header .message-expand-button:hover,
+StWidget${surfCls} .message-notification-group .message-collapse-button:hover {
+    background-color: ${closeHoverBg} !important;
+    background-gradient-direction: none !important;
     border-color: ${closeHoverBorder} !important;
 }
 
-StWidget${bgCls} .message .message-header .message-close-button:active,
-StWidget${bgCls} .message .message-header .message-expand-button:active,
-StWidget${bgCls} .message-notification-group .message-collapse-button:active,
+.message .message-header .message-close-button:active,
+.message .message-header .message-expand-button:active,
+.message-notification-group .message-collapse-button:active,
 ${bgCls} .message .message-header .message-close-button:active,
 ${bgCls} .message .message-header .message-expand-button:active,
 ${bgCls} .message-notification-group .message-collapse-button:active,
-.message .message-header .message-close-button:active,
-.message .message-header .message-expand-button:active,
-.message-notification-group .message-collapse-button:active {
-    background-gradient-start: ${closeActiveStart} !important;
-    background-gradient-end: ${closeActiveEnd} !important;
+StWidget${bgCls} .message .message-header .message-close-button:active,
+StWidget${bgCls} .message .message-header .message-expand-button:active,
+StWidget${bgCls} .message-notification-group .message-collapse-button:active,
+StWidget${surfCls} .message .message-header .message-close-button:active,
+StWidget${surfCls} .message .message-header .message-expand-button:active,
+StWidget${surfCls} .message-notification-group .message-collapse-button:active {
+    background-color: ${closeActiveBg} !important;
+    background-gradient-direction: none !important;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, ${secondShadow}) !important;
 }${lightNotifTextCss}
 
 /* Calendar / Events / Weather recessed glass cards */
+.events-button,
+.world-clocks-button,
+.weather-button,
 ${bgCls} .events-button,
 ${bgCls} .world-clocks-button,
 ${bgCls} .weather-button,
-.events-button,
-.world-clocks-button,
-.weather-button {
+StWidget${bgCls} .events-button,
+StWidget${bgCls} .world-clocks-button,
+StWidget${bgCls} .weather-button,
+StWidget${surfCls} .events-button,
+StWidget${surfCls} .world-clocks-button,
+StWidget${surfCls} .weather-button {
     background-color: transparent !important;
     background-gradient-direction: vertical !important;
     background-gradient-start: ${evStart} !important;
@@ -965,12 +1440,18 @@ ${bgCls} .weather-button,
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${evShadow}) !important;
 }
 
+.events-button:hover,
+.world-clocks-button:hover,
+.weather-button:hover,
 ${bgCls} .events-button:hover,
 ${bgCls} .world-clocks-button:hover,
 ${bgCls} .weather-button:hover,
-.events-button:hover,
-.world-clocks-button:hover,
-.weather-button:hover {
+StWidget${bgCls} .events-button:hover,
+StWidget${bgCls} .world-clocks-button:hover,
+StWidget${bgCls} .weather-button:hover,
+StWidget${surfCls} .events-button:hover,
+StWidget${surfCls} .world-clocks-button:hover,
+StWidget${surfCls} .weather-button:hover {
     background-gradient-start: ${evHoverStart} !important;
     background-gradient-end: ${evHoverEnd} !important;
     border-color: ${evHoverBorder} !important;
@@ -1001,24 +1482,19 @@ ${bgCls} .weather-button:hover,
         const dMenuHoverEnd = isLight ? 'rgba(0, 0, 0, 0.025)' : 'rgba(255, 255, 255, 0.035)';
         const dMenuActiveStart = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.14)';
         const dMenuActiveEnd = isLight ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.05)';
-        const dThumbStart = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.08)';
-        const dThumbEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.025)';
+        const dThumbBg = isLight ? 'rgba(255, 255, 255, 0.68)' : 'rgba(255, 255, 255, 0.08)';
         const dThumbBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)';
-        const dThumbHoverStart = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 255, 255, 0.14)';
-        const dThumbHoverEnd = isLight ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.05)';
+        const dThumbHoverBg = isLight ? 'rgba(255, 255, 255, 0.86)' : 'rgba(255, 255, 255, 0.14)';
         const dThumbHoverBorder = isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)';
-        const dWinStart = isLight ? 'rgba(255, 255, 255, 0.76)' : 'rgba(255, 255, 255, 0.12)';
-        const dWinEnd = isLight ? 'rgba(255, 255, 255, 0.44)' : 'rgba(255, 255, 255, 0.04)';
+        const dWinBg = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.11)';
         const dWinBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.06)';
         const dWinHoverBorder = isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.14)';
         const dPillStart = isLight ? `rgba(0, 0, 0, ${fmt(clamp(depth * 0.22, 0, 0.16))})` : `rgba(0, 0, 0, ${fmt(clamp(depth * 0.52, 0, 0.35))})`;
         const dPillEnd = isLight ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.045)';
         const dPillBorder = isLight ? `rgba(0, 0, 0, ${fmt(clamp(panelBorder * 0.55, 0.04, 0.16))})` : `rgba(255, 255, 255, ${fmt(clamp(panelBorder * 0.65, 0.04, 0.18))})`;
-        const dBtnStart = isLight ? 'rgba(255, 255, 255, 0.74)' : 'rgba(255, 255, 255, 0.10)';
-        const dBtnEnd = isLight ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.03)';
-        const dBtnBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.05)';
-        const dBtnHoverStart = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 255, 255, 0.16)';
-        const dBtnHoverEnd = isLight ? 'rgba(255, 255, 255, 0.58)' : 'rgba(255, 255, 255, 0.06)';
+        const dBtnBg = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.10)';
+        const dBtnBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.05)';
+        const dBtnHoverBg = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 255, 255, 0.16)';
         const dBtnHoverBorder = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.10)';
         const lightDhruvaText = isLight ? `
 .context-menu-header-title {
@@ -1084,37 +1560,38 @@ ${lightDhruvaText}
 }
 
 .context-menu-thumb-btn {
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: ${dThumbStart} !important;
-    background-gradient-end: ${dThumbEnd} !important;
+    background-color: ${dThumbBg} !important;
+    background-gradient-direction: none !important;
     border: 1px solid ${dThumbBorder} !important;
     box-shadow: 0 2px 6px rgba(0, 0, 0, ${isLight ? '0.10' : '0.24'}) !important;
 }
 
 .context-menu-thumb-btn:hover,
 .context-menu-thumb-btn:focus {
-    background-gradient-start: ${dThumbHoverStart} !important;
-    background-gradient-end: ${dThumbHoverEnd} !important;
+    background-color: ${dThumbHoverBg} !important;
+    background-gradient-direction: none !important;
     border-color: ${dThumbHoverBorder} !important;
     box-shadow: 0 3px 10px rgba(0, 0, 0, ${isLight ? '0.15' : '0.34'}) !important;
 }
 
 .context-menu-win-control-btn {
-    background-gradient-direction: vertical !important;
-    background-gradient-start: ${dWinStart} !important;
-    background-gradient-end: ${dWinEnd} !important;
+    background-color: ${dWinBg} !important;
+    background-gradient-direction: none !important;
     border: 1px solid ${dWinBorder} !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, ${fmt(shadow)}) !important;
 }
 
 .context-menu-win-control-btn:hover,
 .context-menu-win-control-btn:focus {
+    background-color: ${dThumbHoverBg} !important;
+    background-gradient-direction: none !important;
     border-color: ${dWinHoverBorder} !important;
     box-shadow: 0 2px 5px rgba(0, 0, 0, ${fmt(clamp(shadow + 0.06, 0, 0.5))}) !important;
 }
 
 .context-menu-win-control-btn:active {
+    background-color: ${isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.18)'} !important;
+    background-gradient-direction: none !important;
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(depth + 0.04, 0, 0.65))}) !important;
 }
 
@@ -1133,23 +1610,21 @@ ${lightDhruvaText}
 }
 
 .dhruva-music-btn {
-    background-color: transparent !important;
-    background-gradient-direction: vertical !important;
-    background-gradient-start: ${dBtnStart} !important;
-    background-gradient-end: ${dBtnEnd} !important;
+    background-color: ${dBtnBg} !important;
+    background-gradient-direction: none !important;
     border: 1px solid ${dBtnBorder} !important;
     box-shadow: 0 1px 2px rgba(0, 0, 0, ${fmt(shadow)}) !important;
 }
 
 .dhruva-music-btn:hover {
-    background-gradient-start: ${dBtnHoverStart} !important;
-    background-gradient-end: ${dBtnHoverEnd} !important;
+    background-color: ${dBtnHoverBg} !important;
+    background-gradient-direction: none !important;
     border-color: ${dBtnHoverBorder} !important;
 }
 
 .dhruva-music-btn:active {
-    background-gradient-start: ${dMenuActiveStart} !important;
-    background-gradient-end: ${dMenuActiveEnd} !important;
+    background-color: ${isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0.18)'} !important;
+    background-gradient-direction: none !important;
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, ${fmt(clamp(depth + 0.04, 0, 0.65))}) !important;
 }`);
     }

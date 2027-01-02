@@ -39,6 +39,8 @@ export class ElementRefraction {
         this._watchedActors = new Set();
         this._skippedSubmenus = new Set();
         this._dhruvaPopups = new Map(); // panel -> { bgDrawingArea, styleId, destroyId }
+        this._astraIcons = new Map(); // icon -> { styleId, destroyId }
+        this._adaptingAstraStyle = false;
         this._normalizingPopupStyle = false;
         this._effectiveTier = 'quality';
         this._isLight = false;
@@ -174,6 +176,9 @@ export class ElementRefraction {
             }
             this._syncDhruvaPopups();
         }
+
+        // 5. Astra Monitor idle white activity arrows (adapt cleanly in Light Mode)
+        this._syncAstraPopups();
 
         // Update params on any currently attached effects
         if (refrEnabled) {
@@ -367,6 +372,92 @@ export class ElementRefraction {
         }
     }
 
+    _adaptAstraIconStyle(icon, isLight) {
+        if (this._adaptingAstraStyle || !icon || typeof icon.get_style !== 'function' || typeof icon.set_style !== 'function')
+            return;
+        const style = icon.get_style() || '';
+        const idleWhiteRe = /color:\s*rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*([0-9.]+)\s*\)/i;
+        const adaptedStyle = 'color:rgba(24,24,32,0.52);';
+        this._adaptingAstraStyle = true;
+        try {
+            if (isLight) {
+                if (idleWhiteRe.test(style)) {
+                    icon._rmsAstraIdleWhite = style;
+                    icon.set_style(adaptedStyle);
+                }
+            } else if (style === adaptedStyle && icon._rmsAstraIdleWhite !== undefined) {
+                icon.set_style(icon._rmsAstraIdleWhite);
+                delete icon._rmsAstraIdleWhite;
+            }
+        } catch (_e) {
+            // Icon may be mid-destroy
+        } finally {
+            this._adaptingAstraStyle = false;
+        }
+    }
+
+    _releaseAstraPopups() {
+        for (const [icon, entry] of this._astraIcons.entries()) {
+            this._adaptAstraIconStyle(icon, false);
+            if (entry.styleId) {
+                try {
+                    icon.disconnect(entry.styleId);
+                } catch (_e) {
+                    // Already destroyed
+                }
+            }
+            if (entry.destroyId) {
+                try {
+                    icon.disconnect(entry.destroyId);
+                } catch (_e) {
+                    // Already destroyed
+                }
+            }
+        }
+        this._astraIcons.clear();
+    }
+
+    _syncAstraPopups() {
+        if (!this._settings.get_boolean('style-astra-monitor')) {
+            this._releaseAstraPopups();
+            return;
+        }
+        const statusArea = Main.panel?.statusArea;
+        if (!statusArea)
+            return;
+
+        for (const [key, indicator] of Object.entries(statusArea)) {
+            const box = indicator?.menu?.box;
+            if (!box)
+                continue;
+            let isAstra = /astra/i.test(key);
+            if (!isAstra) {
+                walkActors(box, actor => {
+                    if (!isAstra && hasClass(actor, 'astra-monitor-menu-grid'))
+                        isAstra = true;
+                });
+            }
+            if (!isAstra)
+                continue;
+
+            this._watchContainer(box, () => this._syncAstraPopups());
+            walkActors(box, actor => {
+                if (!(actor instanceof St.Icon))
+                    return;
+                if (!this._astraIcons.has(actor)) {
+                    const styleId = actor.connect('notify::style', () => {
+                        this._adaptAstraIconStyle(actor, this._isLight);
+                    });
+                    const destroyId = actor.connect('destroy', () => {
+                        this._astraIcons.delete(actor);
+                    });
+                    this._astraIcons.set(actor, { styleId, destroyId });
+                }
+                this._adaptAstraIconStyle(actor, this._isLight);
+            });
+        }
+    }
+
     _watchContainer(container, onChange) {
         if (this._watchedActors.has(container))
             return;
@@ -528,6 +619,8 @@ export class ElementRefraction {
         for (const panel of [...this._dhruvaPopups.keys()])
             this._releaseDhruvaPopup(panel);
         this._dhruvaPopups.clear();
+
+        this._releaseAstraPopups();
 
         this._watchedActors.clear();
     }
