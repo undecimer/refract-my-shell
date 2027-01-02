@@ -190,16 +190,16 @@ export const GlassRefractionEffect = GObject.registerClass({
         const needsRealloc = !current
             || usedW > current.texW
             || usedH > current.texH
-            || usedW * 2 <= current.texW
-            || usedH * 2 <= current.texH;
+            || usedW * 1.5 <= current.texW
+            || usedH * 1.5 <= current.texH;
 
         if (needsRealloc) {
             const snippet = getGlassSnippet();
             if (!snippet)
                 return null;
 
-            const texW = Math.max(1, Math.ceil(usedW * 1.15));
-            const texH = Math.max(1, Math.ceil(usedH * 1.15));
+            const texW = Math.max(1, (usedW + 7) & ~7);
+            const texH = Math.max(1, usedH);
             const texture = Cogl.Texture2D.new_with_size(context, texW, texH);
             texture.set_components(Cogl.TextureComponents.RGBA);
             texture.allocate();

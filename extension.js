@@ -1,4 +1,5 @@
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import St from 'gi://St';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -25,12 +26,13 @@ export default class RefractMyShellExtension extends Extension {
         this._settings = this.getSettings();
         this._ifaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
         this._syncingSessionMode = false;
+        this._applyIdleId = 0;
         this._floatingPanel = new FloatingPanel(this._settings);
         this._styleGenerator = new StyleGenerator(this._settings);
         this._refraction = new ElementRefraction(this._settings);
         this._dockResizer = new DockResizer(this._settings);
         this._powerWatcher = new PowerProfileWatcher(() => {
-            this._applyAll();
+            this._queueApplyAll();
         });
 
         this._sessionModeId = Main.sessionMode.connect('updated', () => {
@@ -39,10 +41,10 @@ export default class RefractMyShellExtension extends Extension {
         this._syncSessionColorScheme();
 
         this._colorSchemeId = this._ifaceSettings.connect('changed::color-scheme', () => {
-            this._applyAll();
+            this._queueApplyAll();
         });
         this._stColorSchemeId = St.Settings.get().connect('notify::color-scheme', () => {
-            this._applyAll();
+            this._queueApplyAll();
         });
 
         if (this._settings.get_boolean('auto-sync-bms-mode')) {
@@ -56,7 +58,7 @@ export default class RefractMyShellExtension extends Extension {
         }
 
         this._settingsId = this._settings.connect('changed', () => {
-            this._applyAll();
+            this._queueApplyAll();
         });
         this._radiusSyncId = this._settings.connect('changed::panel-corner-radius', () => {
             if (this._settings.get_boolean('floating-panel'))
@@ -80,6 +82,16 @@ export default class RefractMyShellExtension extends Extension {
                 this._syncingSessionMode = false;
             }
         }
+    }
+
+    _queueApplyAll() {
+        if (this._applyIdleId || !this._settings)
+            return;
+        this._applyIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._applyIdleId = 0;
+            this._applyAll();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _isLightMode() {
@@ -132,6 +144,10 @@ export default class RefractMyShellExtension extends Extension {
     }
 
     disable() {
+        if (this._applyIdleId) {
+            GLib.Source.remove(this._applyIdleId);
+            this._applyIdleId = 0;
+        }
         if (this._stColorSchemeId) {
             try {
                 St.Settings.get().disconnect(this._stColorSchemeId);

@@ -132,6 +132,7 @@ export class DockResizer {
         this._hoveredBox = null;
         this._drag = null;
         this._settleTimerId = 0;
+        this._settleContainer = null;
         this._syncingHairline = false;
         this._clampingHoverBg = false;
 
@@ -139,12 +140,30 @@ export class DockResizer {
         this.refresh();
     }
 
+    _isDockContainerActor(actor) {
+        if (!actor)
+            return false;
+        const name = actor.get_name?.() || '';
+        for (const backend of DOCK_BACKENDS) {
+            if (name === backend.containerName || hasClass(actor, backend.containerName))
+                return true;
+        }
+        for (const entry of this._attachedBoxes.values()) {
+            if (entry.container === actor)
+                return true;
+        }
+        return false;
+    }
+
     _connectUiGroup() {
         const uiGroup = Main.layoutManager?.uiGroup;
         if (!uiGroup)
             return;
 
-        const onChange = () => this.refresh();
+        const onChange = (_parent, child) => {
+            if (this._isDockContainerActor(child))
+                this.refresh();
+        };
         this._uiGroupSignals.push(
             { actor: uiGroup, id: uiGroup.connect('child-added', onChange) },
             { actor: uiGroup, id: uiGroup.connect('child-removed', onChange) }
@@ -235,16 +254,41 @@ export class DockResizer {
         this._setCursor(boxActor, isVerticalDock, true);
     }
 
-    _freezeDhruvaMagnification(container, boxActor) {
+    _freezeDhruvaMagnification(container, boxActor, lockLiveDrag = false) {
         if (!container)
             return;
 
-        // Only suppress hover-zoom; never set _isDragging because Dhruva's renderDock()
-        // skips all live icon-size updates while _isDragging is true.
+        // Clear any pending magnifier press/zoom/reset state so Dhruva cannot
+        // fire resetMagnification() or invoke click-on-release mid-resize.
+        container._pressStartedOnDock = false;
         container._suppressZoom = true;
         container._isZoomActive = false;
+        container._isResetting = false;
         container._magNeedsFrames = false;
         container._magMotionPending = false;
+        container._fixedSlots = null;
+        if (lockLiveDrag)
+            container._isDragging = true;
+
+        try {
+            container._magTicker?.stop?.();
+        } catch (_e) {
+            // Ticker may already be stopped
+        }
+
+        if (container._magTimers) {
+            for (const key of ['_leaveCheckId', '_tooltipWatchId', '_suppressTimerId', '_postClickTimerId']) {
+                const id = container[key];
+                if (!id)
+                    continue;
+                try {
+                    container._magTimers.remove(id);
+                } catch (_e) {
+                    // Timer may already have fired
+                }
+                container[key] = 0;
+            }
+        }
 
         try {
             if (container._magTooltip && container._magTooltip.visible)
@@ -264,6 +308,28 @@ export class DockResizer {
                     child.rotation_angle_x = 0;
                     child.rotation_angle_y = 0;
                     child.rotation_angle_z = 0;
+                    child._gapOffset = 0;
+                    child._gapTarget = 0;
+                    child._wasDragged = false;
+                    child._crispHiRes = false;
+
+                    const appBox = child._appBox || (typeof child.get_child === 'function' ? child.get_child() : null);
+                    if (appBox && typeof appBox.get_children === 'function') {
+                        for (const c of appBox.get_children()) {
+                            try {
+                                c.remove_all_transitions?.();
+                                c.rotation_angle_x = 0;
+                                c.rotation_angle_y = 0;
+                                c.rotation_angle_z = 0;
+                                c.scale_x = c._baseScaleX !== undefined ? c._baseScaleX : 1.0;
+                                c.scale_y = c._baseScaleY !== undefined ? c._baseScaleY : 1.0;
+                                c.translation_x = c._isHoverBg ? 0 : (c._baseTx || 0);
+                                c.translation_y = c._isHoverBg ? 0 : (c._baseTy || 0);
+                            } catch (_e) {
+                                // Ignore destroyed inner child
+                            }
+                        }
+                    }
                 } catch (_e) {
                     // Ignore destroyed child
                 }
@@ -274,6 +340,7 @@ export class DockResizer {
         if (bg) {
             try {
                 bg.remove_all_transitions?.();
+                bg._isMagResetting = false;
                 bg.scale_x = 1.0;
                 bg.scale_y = 1.0;
                 bg.translation_x = 0;
@@ -292,6 +359,14 @@ export class DockResizer {
         if (this._settleTimerId) {
             GLib.Source.remove(this._settleTimerId);
             this._settleTimerId = 0;
+        }
+        if (this._settleContainer) {
+            try {
+                this._settleContainer._suppressZoom = false;
+            } catch (_e) {
+                // Container may already be destroyed
+            }
+            this._settleContainer = null;
         }
     }
 
@@ -333,11 +408,13 @@ export class DockResizer {
         const targets = [];
         const base = Math.max(1, startSize);
         const scaleFactor = St.ThemeContext.get_for_stage(global.stage)?.scale_factor || 1;
-        const crispSize = Math.min(96, Math.ceil(effectiveMaxSize * scaleFactor));
         const children = typeof boxActor?.get_children === 'function' ? boxActor.get_children() : [];
 
         for (const child of children) {
             if (!child)
+                continue;
+
+            if (hasClass(child, 'clock-module') || hasClass(child, 'dhruva-music-pill') || child._isMusicPill)
                 continue;
 
             if (hasClass(child, separatorClass)) {
@@ -352,67 +429,108 @@ export class DockResizer {
                 continue;
             }
 
-            if (child._crispIcon) {
-                try {
-                    if (typeof child._crispIcon.set_icon_size === 'function')
-                        child._crispIcon.set_icon_size(crispSize);
-                    else
-                        child._crispIcon.icon_size = crispSize;
-                } catch (_e) {
-                    // Ignore destroyed icon
-                }
+            // AppGridModule does not populate _appBox, _iconWrapper, or _hoverBg; resolve from child tree.
+            const appBox = child._appBox || (typeof child.get_child === 'function' ? child.get_child() : null);
+            if (!appBox)
+                continue;
+
+            const appBoxChildren = typeof appBox.get_children === 'function' ? appBox.get_children() : [];
+            const hoverBg = child._hoverBg || appBoxChildren.find(c => c?._isHoverBg) || null;
+            const indicatorActor = child._indicatorActor || appBoxChildren.find(c => c?._isIndicator) || null;
+
+            let itemBase = base;
+            if (child._iconWrapper?.width > 0) {
+                itemBase = child._iconWrapper.width;
+            } else {
+                const firstContent = appBoxChildren.find(c => c && c !== hoverBg && c !== indicatorActor && !c._isHoverBg && !c._isIndicator && c.width > 0);
+                if (firstContent)
+                    itemBase = firstContent.width;
             }
+            itemBase = Math.max(1, itemBase);
 
-            const hoverBg = child._hoverBg || null;
-            const indicatorActor = child._indicatorActor || null;
-            const sizingBoxes = new Set();
-            const icons = new Map();
+            const scaledActors = [];
+            const labels = [];
+            const boxSpacings = [];
+            const seenActors = new Set();
 
-            const visit = (actor, insideSizingBox) => {
-                if (!actor || actor === hoverBg || actor === indicatorActor)
+            const visit = actor => {
+                if (!actor || seenActors.has(actor) || actor === hoverBg || actor === indicatorActor)
                     return;
-                if (actor._isIndicator || actor._isHoverBg)
+                if (actor._isHoverBg || actor._isIndicator)
                     return;
+                seenActors.add(actor);
 
-                const w = actor.width || 0;
-                const h = actor.height || 0;
-                const isSquareBase = actor instanceof St.Bin
-                    && Math.abs(w - base) <= 2
-                    && Math.abs(h - base) <= 2;
-
-                if (actor === child._iconWrapper || isSquareBase) {
-                    sizingBoxes.add(actor);
-                    insideSizingBox = true;
-                } else if (actor instanceof St.Icon || (insideSizingBox && !(actor instanceof St.Widget && actor.get_children?.().length > 0))) {
-                    if (w > 0 && h > 0) {
-                        icons.set(actor, {
-                            ratioW: w / base,
-                            ratioH: h / base,
+                if (actor !== appBox) {
+                    if (actor instanceof St.Label) {
+                        labels.push({
+                            actor,
+                            baseScaleX: actor.scale_x || 1.0,
+                            baseScaleY: actor.scale_y || 1.0,
                         });
+                        return;
                     }
-                    return;
+                    if (actor instanceof St.BoxLayout) {
+                        const style = actor.get_style?.() || '';
+                        const m = style.match(/spacing:\s*(\d+(?:\.\d+)?)px/);
+                        if (m) {
+                            boxSpacings.push({
+                                actor,
+                                spacingRatio: parseFloat(m[1]) / itemBase,
+                            });
+                        }
+                    } else {
+                        const w = actor.width || 0;
+                        const h = actor.height || 0;
+                        if (w > 0 && h > 0) {
+                            const ratioW = w / itemBase;
+                            const ratioH = h / itemBase;
+                            const hasPos = (actor instanceof Clutter.Clone) && (actor.x !== 0 || actor.y !== 0);
+                            scaledActors.push({
+                                actor,
+                                ratioW,
+                                ratioH,
+                                hasPos,
+                                ratioX: hasPos ? actor.x / itemBase : 0,
+                                ratioY: hasPos ? actor.y / itemBase : 0,
+                            });
+                            if (actor instanceof St.Icon) {
+                                const hiResPx = Math.min(
+                                    160,
+                                    Math.max(64, Math.ceil(effectiveMaxSize * Math.max(ratioW, ratioH, 1) * scaleFactor))
+                                );
+                                try {
+                                    if (typeof actor.set_icon_size === 'function')
+                                        actor.set_icon_size(hiResPx);
+                                    else
+                                        actor.icon_size = hiResPx;
+                                } catch (_e) {
+                                    // Ignore destroyed icon
+                                }
+                                if (child._crispIcon === actor) {
+                                    child._crispHiRes = false;
+                                    child._crispRestSize = hiResPx;
+                                }
+                            }
+                        }
+                    }
                 }
 
                 const sub = typeof actor.get_children === 'function' ? actor.get_children() : [];
                 for (const sc of sub)
-                    visit(sc, insideSizingBox);
+                    visit(sc);
             };
 
-            if (child._iconWrapper) {
-                sizingBoxes.add(child._iconWrapper);
-                visit(child._iconWrapper, true);
-            } else if (child._appBox) {
-                visit(child._appBox, false);
-            } else {
-                continue;
-            }
+            const rootNode = child._iconWrapper || appBox;
+            visit(rootNode);
 
-            if (sizingBoxes.size > 0 || icons.size > 0 || hoverBg) {
+            if (scaledActors.length > 0 || labels.length > 0 || boxSpacings.length > 0 || hoverBg) {
                 targets.push({
                     kind: 'btn',
                     actor: child,
-                    sizingBoxes: [...sizingBoxes],
-                    icons: [...icons.entries()].map(([actor, ratios]) => ({ actor, ...ratios })),
+                    itemBase,
+                    scaledActors,
+                    labels,
+                    boxSpacings,
                     hoverBg,
                 });
             }
@@ -548,6 +666,17 @@ export class DockResizer {
     _applyDhruvaLiveFrame(drag, liveSize) {
         const roundedSize = Math.round(liveSize);
         const dockUI = drag.dockUI;
+
+        if (drag.container) {
+            drag.container._isDragging = true;
+            drag.container._suppressZoom = true;
+            drag.container._isZoomActive = false;
+            drag.container._isResetting = false;
+            drag.container._pressStartedOnDock = false;
+        }
+        if (drag.container?.bgActor)
+            drag.container.bgActor._isMagResetting = false;
+
         this._clampingHoverBg = true;
         try {
             for (const target of drag.dhruvaTargets) {
@@ -563,16 +692,34 @@ export class DockResizer {
                         continue;
                     }
 
-                    for (const box of target.sizingBoxes)
-                        box.set_size(liveSize, liveSize);
-                    for (const item of target.icons)
-                        item.actor.set_size(liveSize * item.ratioW, liveSize * item.ratioH);
+                    for (const item of target.scaledActors) {
+                        item.actor.set_size(
+                            Math.max(1, Math.round(liveSize * item.ratioW)),
+                            Math.max(1, Math.round(liveSize * item.ratioH))
+                        );
+                        if (item.hasPos)
+                            item.actor.set_position(liveSize * item.ratioX, liveSize * item.ratioY);
+                    }
+                    const scale = liveSize / target.itemBase;
+                    for (const lbl of target.labels)
+                        lbl.actor.set_scale(lbl.baseScaleX * scale, lbl.baseScaleY * scale);
+                    for (const bs of target.boxSpacings) {
+                        const cur = bs.actor.get_style?.() || '';
+                        const next = replaceInlineStyleProp(
+                            cur,
+                            'spacing',
+                            `${Math.max(1, Math.round(liveSize * bs.spacingRatio))}px`
+                        );
+                        if (next !== cur)
+                            bs.actor.set_style(next);
+                    }
 
                     if (target.hoverBg) {
-                        target.hoverBg.set_size(liveSize, liveSize);
-                        target.actor._compactExpanded = liveSize;
-                        target.actor._compactCollapsed = liveSize;
-                        target.actor._tightCross = liveSize;
+                        target.hoverBg.remove_all_transitions?.();
+                        target.hoverBg.set_size(roundedSize, roundedSize);
+                        target.actor._compactExpanded = roundedSize;
+                        target.actor._compactCollapsed = roundedSize;
+                        target.actor._tightCross = roundedSize;
                     }
                 } catch (_e) {
                     // Actor may be destroyed mid-drag
@@ -654,12 +801,14 @@ export class DockResizer {
         const proportionalRadius = this._settings.get_boolean('dock-proportional-radius');
 
         if (backend.id === 'dhruva') {
-            this._freezeDhruvaMagnification(container, boxActor);
+            this._freezeDhruvaMagnification(container, boxActor, false);
             dockUI = container?._dockUI || null;
             if (dockUI && typeof dockUI.updateLayout === 'function') {
                 dhruvaTargets = this._captureDhruvaLiveTargets(
                     boxActor, backend.separatorClass, isVerticalDock, startSize, effectiveMaxSize
                 );
+                if (dhruvaTargets.length > 0)
+                    container._isDragging = true;
                 try {
                     sidePad = dockSettings.get_int('dock-padding');
                     heightPad = Math.max(dockSettings.get_int('dock-height') || 6, 4);
@@ -683,7 +832,8 @@ export class DockResizer {
 
         this._setCursor(boxActor, isVerticalDock, true, origCursorType);
 
-        // Non-grabbing stage listener: drive frame-synced live resize directly from pointer motion.
+        // Non-grabbing stage listener: drive frame-synced live resize directly from pointer motion
+        // and swallow pointer events so releasing over an icon never activates it.
         const stageSignalId = global.stage.connect('captured-event', (_stage, ev) => {
             const drag = this._drag;
             if (!drag)
@@ -695,23 +845,32 @@ export class DockResizer {
                 return Clutter.EVENT_STOP;
             }
             if (type === Clutter.EventType.BUTTON_RELEASE || type === Clutter.EventType.TOUCH_END) {
+                if (drag.container)
+                    drag.container._pressStartedOnDock = false;
                 const isPrimaryRelease = type === Clutter.EventType.TOUCH_END
                     || ev.get_button() === Clutter.BUTTON_PRIMARY;
-                if (isPrimaryRelease) {
+                if (isPrimaryRelease)
+                    this._endDrag(false);
+                return Clutter.EVENT_STOP;
+            }
+            if (type === Clutter.EventType.MOTION || type === Clutter.EventType.TOUCH_UPDATE) {
+                if (drag.container)
+                    drag.container._pressStartedOnDock = false;
+                if (type === Clutter.EventType.MOTION &&
+                    (ev.get_state() & Clutter.ModifierType.BUTTON1_MASK) === 0) {
                     this._endDrag(false);
                     return Clutter.EVENT_STOP;
-                }
-                return Clutter.EVENT_PROPAGATE;
-            }
-            if (type === Clutter.EventType.MOTION) {
-                if ((ev.get_state() & Clutter.ModifierType.BUTTON1_MASK) === 0) {
-                    this._endDrag(false);
-                    return Clutter.EVENT_PROPAGATE;
                 }
                 const [mx, my] = ev.get_coords();
                 drag.pointerX = mx;
                 drag.pointerY = my;
                 this._scheduleFrameUpdate();
+                return Clutter.EVENT_STOP;
+            }
+            if (type === Clutter.EventType.BUTTON_PRESS ||
+                type === Clutter.EventType.ENTER ||
+                type === Clutter.EventType.LEAVE) {
+                return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
         });
@@ -871,8 +1030,14 @@ export class DockResizer {
         }
 
         if (drag.backend.id === 'dhruva' && drag.container) {
-            drag.container._suppressZoom = false;
-            const dockUI = drag.dockUI || drag.container._dockUI;
+            const container = drag.container;
+            container._pressStartedOnDock = false;
+            container._isDragging = false;
+            container._wasRealDrag = false;
+            container._suppressZoom = true;
+            const dockUI = drag.dockUI || container._dockUI;
+            if (dockUI)
+                dockUI._wasDragging = false;
             if (sizeChanged || drag.dhruvaTargets) {
                 try {
                     dockUI?.queueRender?.('full', true);
@@ -882,8 +1047,18 @@ export class DockResizer {
                 }
             }
             this._clearSettleTimer();
+            this._settleContainer = container;
             this._settleTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_SYNC_DELAY_MS, () => {
                 this._settleTimerId = 0;
+                const settled = this._settleContainer;
+                this._settleContainer = null;
+                if (settled) {
+                    try {
+                        settled._suppressZoom = false;
+                    } catch (_e) {
+                        // Container may have been destroyed
+                    }
+                }
                 try {
                     dockUI?.dockBlur?.syncGeometry?.();
                 } catch (_e) {
@@ -1059,10 +1234,13 @@ export class DockResizer {
             return Clutter.EVENT_PROPAGATE;
         }));
 
-        signalIds.push(boxActor.connect('button-press-event', (_actor, event) => {
+        signalIds.push(boxActor.connect('captured-event', (_actor, event) => {
+            const type = event.type();
+            if (type !== Clutter.EventType.BUTTON_PRESS && type !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
             if (!this._settings.get_boolean('dock-separator-resize'))
                 return Clutter.EVENT_PROPAGATE;
-            if (event.get_button() !== Clutter.BUTTON_PRIMARY)
+            if (type === Clutter.EventType.BUTTON_PRESS && event.get_button() !== Clutter.BUTTON_PRIMARY)
                 return Clutter.EVENT_PROPAGATE;
             const [stageX, stageY] = event.get_coords();
             const position = getDockPosition(dockSettings, backend);

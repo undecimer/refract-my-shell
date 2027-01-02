@@ -1,3 +1,5 @@
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { GlassRefractionEffect } from './glassEffect.js';
@@ -34,7 +36,8 @@ function walkActors(root, visitor) {
 export class ElementRefraction {
     constructor(settings) {
         this._settings = settings;
-        this._connections = [];
+        this._actorSignals = new Map(); // actor -> { ids: Set<number>, cleanupId: number }
+        this._pendingSyncs = new Map(); // key -> GLib source id
         this._effects = new Map(); // actor -> effect
         this._watchedActors = new Set();
         this._skippedSubmenus = new Set();
@@ -70,11 +73,64 @@ export class ElementRefraction {
         };
     }
 
+    _hasDestroySignal(actor) {
+        return Boolean(actor instanceof GObject.Object
+            && actor.constructor?.$gtype
+            && GObject.signal_lookup('destroy', actor.constructor.$gtype) !== 0);
+    }
+
+    _ensureActorEntry(actor) {
+        let entry = this._actorSignals.get(actor);
+        if (entry)
+            return entry;
+        entry = { ids: new Set(), cleanupId: 0 };
+        if (this._hasDestroySignal(actor)) {
+            entry.cleanupId = actor.connect('destroy', () => {
+                this._onActorDestroyed(actor);
+            });
+        }
+        this._actorSignals.set(actor, entry);
+        return entry;
+    }
+
+    _onActorDestroyed(actor) {
+        this._actorSignals.delete(actor);
+        this._effects.delete(actor);
+        this._watchedActors.delete(actor);
+        this._skippedSubmenus.delete(actor);
+        this._dhruvaPopups.delete(actor);
+        this._astraIcons.delete(actor);
+    }
+
+    _scheduleSync(key, fn) {
+        if (this._pendingSyncs.has(key))
+            return;
+        const id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._pendingSyncs.delete(key);
+            fn();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._pendingSyncs.set(key, id);
+    }
+
+    _cancelPendingSyncs() {
+        for (const id of this._pendingSyncs.values()) {
+            try {
+                GLib.Source.remove(id);
+            } catch (_e) {
+                // Already removed
+            }
+        }
+        this._pendingSyncs.clear();
+    }
+
     _connect(actor, signal, callback) {
         if (!actor || typeof actor.connect !== 'function')
-            return;
+            return 0;
+        const entry = this._ensureActorEntry(actor);
         const id = actor.connect(signal, callback);
-        this._connections.push({ actor, id });
+        entry.ids.add(id);
+        return id;
     }
 
     _getEffectParams() {
@@ -96,19 +152,21 @@ export class ElementRefraction {
             existing.updateParams(params);
             return;
         }
+        this._ensureActorEntry(actor);
         const effect = new GlassRefractionEffect(params);
         actor.add_effect_with_name(EFFECT_NAME, effect);
         this._effects.set(actor, effect);
-        this._connect(actor, 'destroy', () => {
-            this._effects.delete(actor);
-            this._watchedActors.delete(actor);
-        });
     }
 
     _detachEffect(actor) {
         const effect = this._effects.get(actor);
         if (!effect)
             return;
+        try {
+            effect.releaseTargets?.();
+        } catch (_e) {
+            // Non-fatal
+        }
         try {
             actor.remove_effect(effect);
         } catch (_e) {
@@ -172,7 +230,6 @@ export class ElementRefraction {
                     if (hasClass(child, 'context-menu-overlay'))
                         this._syncDhruvaPopups();
                 });
-                this._connect(uiGroup, 'destroy', () => this._watchedActors.delete(uiGroup));
             }
             this._syncDhruvaPopups();
         }
@@ -417,6 +474,25 @@ export class ElementRefraction {
         this._astraIcons.clear();
     }
 
+    _syncAstraBox(box) {
+        if (!box)
+            return;
+        walkActors(box, actor => {
+            if (!(actor instanceof St.Icon))
+                return;
+            if (!this._astraIcons.has(actor)) {
+                const styleId = actor.connect('notify::style', () => {
+                    this._adaptAstraIconStyle(actor, this._isLight);
+                });
+                const destroyId = actor.connect('destroy', () => {
+                    this._astraIcons.delete(actor);
+                });
+                this._astraIcons.set(actor, { styleId, destroyId });
+            }
+            this._adaptAstraIconStyle(actor, this._isLight);
+        });
+    }
+
     _syncAstraPopups() {
         if (!this._settings.get_boolean('style-astra-monitor')) {
             this._releaseAstraPopups();
@@ -440,35 +516,20 @@ export class ElementRefraction {
             if (!isAstra)
                 continue;
 
-            this._watchContainer(box, () => this._syncAstraPopups());
-            walkActors(box, actor => {
-                if (!(actor instanceof St.Icon))
-                    return;
-                if (!this._astraIcons.has(actor)) {
-                    const styleId = actor.connect('notify::style', () => {
-                        this._adaptAstraIconStyle(actor, this._isLight);
-                    });
-                    const destroyId = actor.connect('destroy', () => {
-                        this._astraIcons.delete(actor);
-                    });
-                    this._astraIcons.set(actor, { styleId, destroyId });
-                }
-                this._adaptAstraIconStyle(actor, this._isLight);
-            });
+            this._watchContainer(box, () => this._syncAstraBox(box), box);
+            this._syncAstraBox(box);
         }
     }
 
-    _watchContainer(container, onChange) {
+    _watchContainer(container, onChange, syncKey = container) {
         if (this._watchedActors.has(container))
             return;
         this._watchedActors.add(container);
         this._connect(container, 'child-added', (_parent, child) => {
-            onChange();
-            if (child && !this._watchedActors.has(child)) {
-                this._watchContainer(child, onChange);
-            }
+            if (child && !this._watchedActors.has(child))
+                this._watchContainer(child, onChange, syncKey);
+            this._scheduleSync(syncKey, onChange);
         });
-        this._connect(container, 'destroy', () => this._watchedActors.delete(container));
     }
 
     _syncNotifications(root, enabled) {
@@ -497,10 +558,6 @@ export class ElementRefraction {
                 };
                 this._connect(actor, 'style-changed', onStackChange);
                 this._connect(actor, 'notify::pseudo-class', onStackChange);
-                this._connect(actor, 'destroy', () => {
-                    this._effects.delete(actor);
-                    this._watchedActors.delete(actor);
-                });
             }
 
             applyNotificationEffect(actor, enabled);
@@ -534,10 +591,6 @@ export class ElementRefraction {
                         this._attachEffect(actor, panelBtnRadius);
                     else
                         this._detachEffect(actor);
-                });
-                this._connect(actor, 'destroy', () => {
-                    this._effects.delete(actor);
-                    this._watchedActors.delete(actor);
                 });
             }
             updateBtn(actor);
@@ -581,12 +634,11 @@ export class ElementRefraction {
                         const { refrToggles: live } = this._getRefractionFlags();
                         applyToggleEffect(live);
                     });
-                    this._connect(actor, 'destroy', () => {
-                        this._effects.delete(actor);
-                        if (splitHost)
+                    if (splitHost) {
+                        this._connect(actor, 'destroy', () => {
                             this._detachEffect(splitHost);
-                        this._watchedActors.delete(actor);
-                    });
+                        });
+                    }
                 }
                 applyToggleEffect(refrToggles);
             }
@@ -594,14 +646,25 @@ export class ElementRefraction {
     }
 
     destroy() {
-        for (const { actor, id } of this._connections) {
-            try {
-                actor.disconnect(id);
-            } catch (_e) {
-                // Already destroyed
+        this._cancelPendingSyncs();
+
+        for (const [actor, entry] of this._actorSignals.entries()) {
+            for (const id of entry.ids) {
+                try {
+                    actor.disconnect(id);
+                } catch (_e) {
+                    // Already destroyed
+                }
+            }
+            if (entry.cleanupId) {
+                try {
+                    actor.disconnect(entry.cleanupId);
+                } catch (_e) {
+                    // Already destroyed
+                }
             }
         }
-        this._connections = [];
+        this._actorSignals.clear();
 
         for (const actor of [...this._effects.keys()])
             this._detachEffect(actor);

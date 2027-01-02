@@ -1,4 +1,5 @@
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -20,7 +21,7 @@ export class FloatingPanel {
         this._realigning = false;
         this._lastHealMs = 0;
         this._watchersAttached = false;
-        this._bmsConnections = [];
+        this._bmsConnections = new Map(); // actor -> { ids: Set<number>, cleanupId: number }
         this._bmsWatchedContainers = new WeakSet();
         this._bmsHandoffActors = new Set();
         this._bmsSharpActors = new Set();
@@ -30,8 +31,22 @@ export class FloatingPanel {
         if (!actor || typeof actor.connect !== 'function')
             return;
         try {
+            let entry = this._bmsConnections.get(actor);
+            if (!entry) {
+                entry = { ids: new Set(), cleanupId: 0 };
+                if (actor instanceof GObject.Object
+                    && actor.constructor?.$gtype
+                    && GObject.signal_lookup('destroy', actor.constructor.$gtype) !== 0) {
+                    entry.cleanupId = actor.connect('destroy', () => {
+                        this._bmsConnections.delete(actor);
+                        this._bmsHandoffActors.delete(actor);
+                        this._bmsSharpActors.delete(actor);
+                    });
+                }
+                this._bmsConnections.set(actor, entry);
+            }
             const id = actor.connect(signal, callback);
-            this._bmsConnections.push({ actor, id });
+            entry.ids.add(id);
         } catch (_e) {
             // Non-fatal
         }
@@ -53,12 +68,8 @@ export class FloatingPanel {
     _suppressBmsActor(actor, trackedSet, shouldSuppressFn) {
         if (!actor)
             return;
-        if (!trackedSet.has(actor)) {
+        if (!trackedSet.has(actor))
             trackedSet.add(actor);
-            this._connectBms(actor, 'destroy', () => {
-                trackedSet.delete(actor);
-            });
-        }
         if (!this._bmsWatchedContainers.has(actor)) {
             this._bmsWatchedContainers.add(actor);
             this._connectBms(actor, 'notify::opacity', () => {
@@ -130,14 +141,23 @@ export class FloatingPanel {
     }
 
     _cleanupBmsOverviewClip() {
-        for (const { actor, id } of this._bmsConnections) {
-            try {
-                actor.disconnect(id);
-            } catch (_e) {
-                // Already destroyed
+        for (const [actor, entry] of this._bmsConnections.entries()) {
+            for (const id of entry.ids) {
+                try {
+                    actor.disconnect(id);
+                } catch (_e) {
+                    // Already destroyed
+                }
+            }
+            if (entry.cleanupId) {
+                try {
+                    actor.disconnect(entry.cleanupId);
+                } catch (_e) {
+                    // Already destroyed
+                }
             }
         }
-        this._bmsConnections = [];
+        this._bmsConnections.clear();
         this._bmsWatchedContainers = new WeakSet();
 
         for (const actor of this._bmsHandoffActors) {

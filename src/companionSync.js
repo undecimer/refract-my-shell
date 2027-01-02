@@ -86,15 +86,25 @@ export function getCompanionStatus() {
     }));
 }
 
+const _schemaSourceCache = new Map(); // uuid -> { dir, source }
+
 function getExtensionSchemaSource(uuid) {
+    const cached = _schemaSourceCache.get(uuid);
+    if (cached) {
+        if (GLib.file_test(GLib.build_filenamev([cached.dir, 'gschemas.compiled']), GLib.FileTest.EXISTS))
+            return cached.source;
+        _schemaSourceCache.delete(uuid);
+    }
     for (const extDir of getExtensionDirs(uuid)) {
         const schemaDir = GLib.build_filenamev([extDir, 'schemas']);
         if (GLib.file_test(GLib.build_filenamev([schemaDir, 'gschemas.compiled']), GLib.FileTest.EXISTS)) {
-            return Gio.SettingsSchemaSource.new_from_directory(
+            const source = Gio.SettingsSchemaSource.new_from_directory(
                 schemaDir,
                 Gio.SettingsSchemaSource.get_default(),
                 false
             );
+            _schemaSourceCache.set(uuid, { dir: schemaDir, source });
+            return source;
         }
     }
     return null;
